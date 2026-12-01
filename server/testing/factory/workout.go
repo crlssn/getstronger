@@ -306,12 +306,6 @@ func (f *Factory) NewWorkoutLike(opts ...WorkoutLikeOpt) *models.WorkoutLike {
 	return like
 }
 
-func WorkoutLikeID(id any) WorkoutLikeOpt {
-	return func(like *models.WorkoutLikeSetter) {
-		like.ID = omit.From(nativeUUID(id))
-	}
-}
-
 func WorkoutLikeUserID(userID any) WorkoutLikeOpt {
 	return func(like *models.WorkoutLikeSetter) {
 		like.UserID = omit.From(nativeUUID(userID))

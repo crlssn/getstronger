@@ -3,7 +3,6 @@ package factory
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/aarondl/opt/omit"
 	"github.com/crlssn/getstronger/server/gen/models"
@@ -37,13 +36,6 @@ func PlanActive() PlanOpt {
 func PlanCurrentPosition(position int) PlanOpt {
 	return func(plan *models.PlanSetter) {
 		plan.CurrentPosition = omit.From(safe.Int32FromInt(position))
-	}
-}
-
-func PlanCreatedAt(createdAt time.Time) PlanOpt {
-	return func(plan *models.PlanSetter) {
-		plan.CreatedAt = omit.From(createdAt)
-		plan.UpdatedAt = omit.From(createdAt)
 	}
 }
 

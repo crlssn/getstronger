@@ -858,10 +858,9 @@ func (s *workoutSuite) TestPostComment() {
 		comment, err := s.repo.GetWorkoutComment(
 			context.Background(),
 			repo.GetWorkoutCommentWithID(nativeUUID(res.Msg.GetComment().GetId())),
-			repo.GetWorkoutCommentWithWorkout(),
 		)
 		s.Require().NoError(err)
-		s.Require().Equal(workout.ID, comment.Workout.ID)
+		s.Require().Equal(workout.ID, comment.WorkoutID)
 
 		s.Require().Eventually(func() bool {
 			count, countErr := models.Events.Query(
