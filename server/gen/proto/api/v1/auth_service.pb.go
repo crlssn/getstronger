@@ -25,7 +25,9 @@ const (
 
 type SignupRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Email string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
+	// Bounded by the column it is stored in: auth.email is VARCHAR(128), and an
+	// address past it reached the insert and came back as an internal error.
+	Email string `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
 	// Bytes, not characters: bcrypt refuses anything longer than 72 of them.
 	Password             string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
 	PasswordConfirmation string `protobuf:"bytes,3,opt,name=password_confirmation,json=passwordConfirmation,proto3" json:"password_confirmation,omitempty"`
@@ -817,17 +819,19 @@ var File_api_v1_auth_service_proto protoreflect.FileDescriptor
 
 const file_api_v1_auth_service_proto_rawDesc = "" +
 	"\n" +
-	"\x19api/v1/auth_service.proto\x12\x06api.v1\x1a\x14api/v1/options.proto\x1a\x1bbuf/validate/validate.proto\"\xad\x02\n" +
-	"\rSignupRequest\x12\x1d\n" +
-	"\x05email\x18\x01 \x01(\tB\a\xbaH\x04r\x02`\x01R\x05email\x12%\n" +
+	"\x19api/v1/auth_service.proto\x12\x06api.v1\x1a\x14api/v1/options.proto\x1a\x1bbuf/validate/validate.proto\"\xb0\x02\n" +
+	"\rSignupRequest\x12 \n" +
+	"\x05email\x18\x01 \x01(\tB\n" +
+	"\xbaH\ar\x05\x18\x80\x01`\x01R\x05email\x12%\n" +
 	"\bpassword\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x06(HR\bpassword\x123\n" +
 	"\x15password_confirmation\x18\x03 \x01(\tR\x14passwordConfirmation\x12\x1d\n" +
 	"\x04name\x18\b \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dR\x04name\x127\n" +
 	"\busername\x18\t \x01(\tB\x1b\xbaH\x18r\x16\x10\x03\x18\x1e2\x10^[A-Za-z0-9_.]+$R\busernameJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bR\n" +
 	"first_nameR\tlast_nameR\vweight_unitR\rdistance_unit\"\x10\n" +
-	"\x0eSignupResponse\"R\n" +
-	"\fLoginRequest\x12\x1d\n" +
-	"\x05email\x18\x01 \x01(\tB\a\xbaH\x04r\x02`\x01R\x05email\x12#\n" +
+	"\x0eSignupResponse\"U\n" +
+	"\fLoginRequest\x12 \n" +
+	"\x05email\x18\x01 \x01(\tB\n" +
+	"\xbaH\ar\x05\x18\x80\x01`\x01R\x05email\x12#\n" +
 	"\bpassword\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\bpassword\"2\n" +
 	"\rLoginResponse\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\"\x15\n" +
@@ -838,13 +842,15 @@ const file_api_v1_auth_service_proto_rawDesc = "" +
 	"\x0eLogoutResponse\"4\n" +
 	"\x12VerifyEmailRequest\x12\x1e\n" +
 	"\x05token\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05token\"\x15\n" +
-	"\x13VerifyEmailResponse\"?\n" +
-	"\x1eResendVerificationEmailRequest\x12\x1d\n" +
-	"\x05email\x18\x01 \x01(\tB\a\xbaH\x04r\x02`\x01R\x05email\"Q\n" +
+	"\x13VerifyEmailResponse\"B\n" +
+	"\x1eResendVerificationEmailRequest\x12 \n" +
+	"\x05email\x18\x01 \x01(\tB\n" +
+	"\xbaH\ar\x05\x18\x80\x01`\x01R\x05email\"Q\n" +
 	"\x1fResendVerificationEmailResponse\x12.\n" +
-	"\x13retry_after_seconds\x18\x01 \x01(\x05R\x11retryAfterSeconds\"5\n" +
-	"\x14ResetPasswordRequest\x12\x1d\n" +
-	"\x05email\x18\x01 \x01(\tB\a\xbaH\x04r\x02`\x01R\x05email\"\x17\n" +
+	"\x13retry_after_seconds\x18\x01 \x01(\x05R\x11retryAfterSeconds\"8\n" +
+	"\x14ResetPasswordRequest\x12 \n" +
+	"\x05email\x18\x01 \x01(\tB\n" +
+	"\xbaH\ar\x05\x18\x80\x01`\x01R\x05email\"\x17\n" +
 	"\x15ResetPasswordResponse\"\x93\x01\n" +
 	"\x15UpdatePasswordRequest\x12\x1e\n" +
 	"\x05token\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05token\x12%\n" +

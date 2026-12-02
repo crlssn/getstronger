@@ -131,6 +131,20 @@ test.describe('guest authentication and routing', () => {
     await expect(page).toHaveURL(/\/signup$/)
 
     await page.getByLabel('Password', { exact: true }).fill(password)
+
+    // auth.email is VARCHAR(128), so a longer address is refused the same way
+    // rather than reaching the insert. Its local part and domain label stay
+    // inside their own limits, so only the total length is refused.
+    const longAddress = `${'b'.repeat(61)}@${'a'.repeat(63)}.com`
+    await page.getByLabel('Email address').fill(longAddress)
+    await page.getByRole('button', { name: 'Create an account' }).click()
+    await expect(page.getByRole('alert')).toContainText(
+      'That was not accepted. Check what you entered and try again.',
+    )
+    await expect(page.getByRole('alert')).not.toContainText('Something went wrong')
+    await expect(page).toHaveURL(/\/signup$/)
+
+    await page.getByLabel('Email address').fill(email)
     await page.getByRole('button', { name: 'Create an account' }).click()
 
     // The notice says the link was sent, not that the account is verified.
