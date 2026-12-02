@@ -40,7 +40,12 @@ message SignupRequest {
   reserved 4, 5, 6, 7;
   reserved "first_name", "last_name", "weight_unit", "distance_unit";
 
-  string email = 1 [(buf.validate.field).string.email = true];
+  // Bounded by the column it is stored in: auth.email is VARCHAR(128), and an
+  // address past it reached the insert and came back as an internal error.
+  string email = 1 [(buf.validate.field).string = {
+    email: true
+    max_len: 128
+  }];
   // Bytes, not characters: bcrypt refuses anything longer than 72 of them.
   string password = 2 [(buf.validate.field).string = {
     min_len: 6
@@ -61,7 +66,10 @@ message SignupRequest {
 message SignupResponse {}
 
 message LoginRequest {
-  string email = 1 [(buf.validate.field).string.email = true];
+  string email = 1 [(buf.validate.field).string = {
+    email: true
+    max_len: 128
+  }];
   string password = 2 [(buf.validate.field).string.min_len = 1];
 }
 message LoginResponse {
@@ -82,7 +90,10 @@ message VerifyEmailRequest {
 message VerifyEmailResponse {}
 
 message ResendVerificationEmailRequest {
-  string email = 1 [(buf.validate.field).string.email = true];
+  string email = 1 [(buf.validate.field).string = {
+    email: true
+    max_len: 128
+  }];
 }
 // The response is deliberately identical for every request so that it never
 // discloses whether an email address is registered or already verified.
@@ -91,7 +102,10 @@ message ResendVerificationEmailResponse {
 }
 
 message ResetPasswordRequest {
-  string email = 1 [(buf.validate.field).string.email = true];
+  string email = 1 [(buf.validate.field).string = {
+    email: true
+    max_len: 128
+  }];
 }
 message ResetPasswordResponse {}
 

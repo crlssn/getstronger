@@ -386,6 +386,9 @@ const (
 	maxNameLen    = 100
 	maxCommentLen = 1000
 	maxNoteLen    = 2000
+	// The width of auth.email, which has been VARCHAR(128) since the base
+	// schema.
+	maxEmailLen = 128
 )
 
 // Free text is stored as typed and read back to everyone who sees the row, so
@@ -542,6 +545,83 @@ func freeTextRequests(delta int) map[string]connect.AnyRequest {
 				Comment:   comment,
 				CreatedAt: timestamppb.Now(),
 			}}
+		}),
+	}
+}
+
+// An address wider than the column it is stored in reached the insert, which
+// answered with an internal error naming nothing the athlete could change. The
+// schema refuses it instead, as a field the signup form can highlight.
+func TestValidatorRejectsAnEmailLongerThanItsColumn(t *testing.T) {
+	t.Parallel()
+	validator, err := protovalidate.New()
+	require.NoError(t, err)
+
+	for name, req := range emailRequests(1) {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			reached := false
+			next := func(_ context.Context, _ connect.AnyRequest) (connect.AnyResponse, error) {
+				reached = true
+				return connect.NewResponse(&apiv1.SignupResponse{}), nil
+			}
+			interceptor := newValidator(zap.NewNop(), validator)
+
+			_, err := interceptor.WrapUnary(next)(context.Background(), req)
+			require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+			require.False(t, reached)
+		})
+	}
+}
+
+// An address of exactly the column width still reaches the handler.
+func TestValidatorAllowsAnEmailAtItsColumnWidth(t *testing.T) {
+	t.Parallel()
+	validator, err := protovalidate.New()
+	require.NoError(t, err)
+
+	for name, req := range emailRequests(0) {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			called := false
+			next := func(_ context.Context, _ connect.AnyRequest) (connect.AnyResponse, error) {
+				called = true
+				return connect.NewResponse(&apiv1.SignupResponse{}), nil
+			}
+			interceptor := newValidator(zap.NewNop(), validator)
+
+			_, err := interceptor.WrapUnary(next)(context.Background(), req)
+			require.NoError(t, err)
+			require.True(t, called)
+		})
+	}
+}
+
+// One request per field taking an email address, each carrying an address of
+// the ceiling plus delta. Its local part and every domain label stay inside
+// their own RFC limits, so the total length is the only thing under test.
+func emailRequests(delta int) map[string]connect.AnyRequest {
+	domain := "@" + strings.Repeat("a", 63) + ".com"
+	address := strings.Repeat("b", maxEmailLen+delta-len(domain)) + domain
+
+	return map[string]connect.AnyRequest{
+		"signup": connect.NewRequest(&apiv1.SignupRequest{
+			Email:    address,
+			Password: "secret1",
+			Name:     "Athlete",
+			Username: "athlete",
+		}),
+		"login": connect.NewRequest(&apiv1.LoginRequest{
+			Email:    address,
+			Password: "secret1",
+		}),
+		"resend verification": connect.NewRequest(&apiv1.ResendVerificationEmailRequest{
+			Email: address,
+		}),
+		"reset password": connect.NewRequest(&apiv1.ResetPasswordRequest{
+			Email: address,
 		}),
 	}
 }
