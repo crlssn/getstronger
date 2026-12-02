@@ -29,7 +29,6 @@ func (s *repoSuite) TestGetWorkoutLoadsEachRelationOnce() {
 	workout := s.factory.NewWorkout(factory.WorkoutUserID(user.ID))
 	s.factory.NewSetSlice(3, factory.SetUserID(user.ID), factory.SetWorkoutID(workout.ID), factory.SetExerciseID(exercise.ID))
 	comment := s.factory.NewWorkoutComment(factory.WorkoutCommentWorkoutID(workout.ID))
-	s.factory.NewWorkoutLike(factory.WorkoutLikeWorkoutID(workout.ID))
 
 	statements.Store(0)
 	got, err := r.GetWorkout(
@@ -38,11 +37,10 @@ func (s *repoSuite) TestGetWorkoutLoadsEachRelationOnce() {
 		repo.GetWorkoutLoadUser(),
 		repo.GetWorkoutLoadSets(),
 		repo.GetWorkoutLoadComments(),
-		repo.GetWorkoutLoadLikes(),
 	)
 	s.Require().NoError(err)
-	// The workout joined to its user, then the sets, the comments and the likes.
-	s.Require().EqualValues(4, statements.Load())
+	// The workout joined to its user, then the sets and the comments.
+	s.Require().EqualValues(3, statements.Load())
 
 	s.Require().Len(got.Sets, 3)
 	for _, set := range got.Sets {
@@ -52,7 +50,6 @@ func (s *repoSuite) TestGetWorkoutLoadsEachRelationOnce() {
 	s.Require().Len(got.Comments, 1)
 	s.Require().NotNil(got.Comments[0].User)
 	s.Require().Equal(comment.UserID, got.Comments[0].User.ID)
-	s.Require().Len(got.Likes, 1)
 }
 
 func (s *repoSuite) TestListWorkoutsLoadsEachRelationOnce() {
@@ -65,7 +62,6 @@ func (s *repoSuite) TestListWorkoutsLoadsEachRelationOnce() {
 	for _, workout := range workouts {
 		s.factory.NewSetSlice(2, factory.SetUserID(user.ID), factory.SetWorkoutID(workout.ID), factory.SetExerciseID(exercise.ID))
 		s.factory.NewWorkoutComment(factory.WorkoutCommentWorkoutID(workout.ID))
-		s.factory.NewWorkoutLike(factory.WorkoutLikeWorkoutID(workout.ID))
 	}
 
 	statements.Store(0)
@@ -75,12 +71,11 @@ func (s *repoSuite) TestListWorkoutsLoadsEachRelationOnce() {
 		repo.ListWorkoutsLoadUser(),
 		repo.ListWorkoutsLoadSets(),
 		repo.ListWorkoutsLoadComments(),
-		repo.ListWorkoutsLoadLikes(),
 	)
 	s.Require().NoError(err)
-	// The page joined to its users, then the sets, the comments and the likes
-	// of the whole page.
-	s.Require().EqualValues(4, statements.Load())
+	// The page joined to its users, then the sets and the comments of the
+	// whole page.
+	s.Require().EqualValues(3, statements.Load())
 
 	s.Require().Len(got, 2)
 	for _, workout := range got {
@@ -90,7 +85,6 @@ func (s *repoSuite) TestListWorkoutsLoadsEachRelationOnce() {
 			s.Require().Equal(exercise.ID, set.Exercise.ID)
 		}
 		s.Require().Len(workout.Comments, 1)
-		s.Require().Len(workout.Likes, 1)
 	}
 }
 

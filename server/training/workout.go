@@ -2,7 +2,6 @@ package training
 
 import (
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/gofrs/uuid/v5"
@@ -134,17 +133,7 @@ type Workout struct {
 
 	User     *account.User
 	Comments []*WorkoutComment
-	Likes    []*WorkoutLike
 	Sets     []*Set
-}
-
-// LikedBy reports whether the athlete has repped the workout. It reads the
-// likes the workout was loaded with, so a read that did not ask for them
-// answers no.
-func (w *Workout) LikedBy(userID uuid.UUID) bool {
-	return slices.ContainsFunc(w.Likes, func(like *WorkoutLike) bool {
-		return like.UserID == userID
-	})
 }
 
 // Set is one set of one exercise within a workout. Weight is stored in
@@ -173,14 +162,17 @@ type Set struct {
 	Exercise *Exercise
 }
 
-// WorkoutLike is one athlete acknowledging another's session. The schema and
-// the API call it a like; the copy calls it a rep, because reps already mean
-// the repetitions in a set.
-type WorkoutLike struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	WorkoutID uuid.UUID
-	CreatedAt time.Time
+// WorkoutLikes is how often a session has been acknowledged and whether the
+// athlete reading it is among those who did. The schema and the API call it a
+// like; the copy calls it a rep, because reps already mean the repetitions in
+// a set.
+//
+// Two facts rather than the rows behind them: nothing above the store wants to
+// know who repped a workout, so counting them in the database keeps a popular
+// session's reps out of the reply.
+type WorkoutLikes struct {
+	Count    int
+	ByViewer bool
 }
 
 // WorkoutComment is something somebody said about a workout.

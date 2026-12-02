@@ -427,15 +427,14 @@ func TestWorkoutSlice(t *testing.T) {
 	t.Run("ok_workouts_with_relationships", func(t *testing.T) {
 		t.Parallel()
 
-		viewer := newID()
 		workout := newWorkout()
 		workout.Sets = []*training.Set{newSet(newExercise(), 60, 5)}
 		workout.Sets[0].WorkoutID = workout.ID
-		workout.Likes = []*training.WorkoutLike{{UserID: viewer}}
 		workouts := []*training.Workout{workout}
 		personalBests := workout.Sets[:1]
+		likes := map[uuid.UUID]training.WorkoutLikes{workout.ID: {Count: 1, ByViewer: true}}
 
-		parsed := parser.WorkoutSlice(workouts, personalBests, viewer)
+		parsed := parser.WorkoutSlice(workouts, personalBests, likes)
 		require.Len(t, parsed, len(workouts))
 		require.Equal(t, int32(1), parsed[0].GetLikeCount())
 		require.True(t, parsed[0].GetLikedByViewer())
@@ -466,7 +465,7 @@ func TestWorkoutSlice(t *testing.T) {
 		workout := newWorkout()
 		workout.User = nil
 
-		parsed := parser.WorkoutSlice([]*training.Workout{workout}, nil, newID())
+		parsed := parser.WorkoutSlice([]*training.Workout{workout}, nil, nil)
 		require.Len(t, parsed, 1)
 		require.Equal(t, workout.ID.String(), parsed[0].GetId())
 		require.Nil(t, parsed[0].GetUser())
@@ -477,15 +476,13 @@ func TestWorkoutSlice(t *testing.T) {
 func TestWorkoutLikes(t *testing.T) {
 	t.Parallel()
 
-	viewer := newID()
 	workout := newWorkout()
-	workout.Likes = []*training.WorkoutLike{{UserID: newID()}, {UserID: viewer}}
 
-	parsed := parser.Workout(workout, parser.WorkoutLikes(workout, viewer))
+	parsed := parser.Workout(workout, parser.WorkoutLikes(training.WorkoutLikes{Count: 2, ByViewer: true}))
 	require.Equal(t, int32(2), parsed.GetLikeCount())
 	require.True(t, parsed.GetLikedByViewer())
 
-	parsed = parser.Workout(workout, parser.WorkoutLikes(workout, newID()))
+	parsed = parser.Workout(workout, parser.WorkoutLikes(training.WorkoutLikes{Count: 2, ByViewer: false}))
 	require.Equal(t, int32(2), parsed.GetLikeCount())
 	require.False(t, parsed.GetLikedByViewer())
 
@@ -493,6 +490,23 @@ func TestWorkoutLikes(t *testing.T) {
 	parsed = parser.Workout(newWorkout())
 	require.Zero(t, parsed.GetLikeCount())
 	require.False(t, parsed.GetLikedByViewer())
+}
+
+// Each workout on a page takes its own reps, and one nobody has repped is
+// absent from the map rather than carried as a zero.
+func TestWorkoutSliceLikesAreEachWorkoutsOwn(t *testing.T) {
+	t.Parallel()
+
+	repped := newWorkout()
+	unrepped := newWorkout()
+	likes := map[uuid.UUID]training.WorkoutLikes{repped.ID: {Count: 3, ByViewer: true}}
+
+	parsed := parser.WorkoutSlice([]*training.Workout{repped, unrepped}, nil, likes)
+	require.Len(t, parsed, 2)
+	require.Equal(t, int32(3), parsed[0].GetLikeCount())
+	require.True(t, parsed[0].GetLikedByViewer())
+	require.Zero(t, parsed[1].GetLikeCount())
+	require.False(t, parsed[1].GetLikedByViewer())
 }
 
 func TestWorkoutComment(t *testing.T) {
@@ -781,8 +795,12 @@ func TestFeedItemSlice(t *testing.T) {
 	workout.CreatedAt = time.Now().UTC()
 	workouts := []*training.Workout{workout}
 
-	parsed := parser.FeedItemSlice(workouts, nil, newID())
+	likes := map[uuid.UUID]training.WorkoutLikes{workout.ID: {Count: 2, ByViewer: true}}
+
+	parsed := parser.FeedItemSlice(workouts, nil, likes)
 	require.Len(t, parsed, len(workouts))
+	require.Equal(t, int32(2), parsed[0].GetWorkout().GetLikeCount())
+	require.True(t, parsed[0].GetWorkout().GetLikedByViewer())
 
 	feedItem := parsed[0]
 	require.True(t, workout.CreatedAt.Equal(feedItem.GetCreatedAt().AsTime()))

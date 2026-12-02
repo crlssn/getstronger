@@ -252,7 +252,6 @@ func (h *workoutHandler) GetWorkout(ctx context.Context, req *connect.Request[ap
 		repo.GetWorkoutLoadSets(),
 		repo.GetWorkoutLoadUser(),
 		repo.GetWorkoutLoadComments(),
-		repo.GetWorkoutLoadLikes(),
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -278,12 +277,18 @@ func (h *workoutHandler) GetWorkout(ctx context.Context, req *connect.Request[ap
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
+	likes, err := h.repo.ListWorkoutLikes(ctx, viewerID, workout.ID)
+	if err != nil {
+		log.Error("List workout likes for workout", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInternal, nil)
+	}
+
 	log.Info("Workout fetched")
 	return &connect.Response[apiv1.GetWorkoutResponse]{
 		Msg: &apiv1.GetWorkoutResponse{
 			Workout: parser.Workout(
 				workout,
-				parser.WorkoutLikes(workout, viewerID),
+				parser.WorkoutLikes(likes[workout.ID]),
 				parser.WorkoutIntensity(workout.Sets),
 				parser.WorkoutExerciseSets(workout.Sets, personalBests),
 				parser.WorkoutBlocks(groups[workout.ID], workout.Sets, personalBests),
@@ -306,7 +311,6 @@ func (h *workoutHandler) ListWorkouts(ctx context.Context, req *connect.Request[
 		ctx,
 		repo.ListWorkoutsLoadSets(),
 		repo.ListWorkoutsLoadUser(),
-		repo.ListWorkoutsLoadLikes(),
 		repo.ListWorkoutsWithLimit(limit+1),
 		repo.ListWorkoutsWithUserIDs(userIDs...),
 		repo.ListWorkoutsWithPageToken(req.Msg.GetPagination().GetPageToken()),
@@ -330,7 +334,13 @@ func (h *workoutHandler) ListWorkouts(ctx context.Context, req *connect.Request[
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
-	w := parser.WorkoutSlice(pagination.Items, personalBests, viewerID)
+	likes, err := h.repo.ListWorkoutLikes(ctx, viewerID, workoutIDs(pagination.Items)...)
+	if err != nil {
+		log.Error("List workout likes for workout list", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInternal, nil)
+	}
+
+	w := parser.WorkoutSlice(pagination.Items, personalBests, likes)
 
 	log.Info("Workouts listed")
 	return &connect.Response[apiv1.ListWorkoutsResponse]{
@@ -671,4 +681,15 @@ func workoutSessionFrom(request *apiv1.CreateWorkoutRequest) (workoutSession, er
 	}
 
 	return workoutSession{exerciseSets: exerciseSets, groups: groups}, nil
+}
+
+// workoutIDs names the workouts a page holds, for the reads that answer for a
+// whole page in one statement.
+func workoutIDs(workouts []*training.Workout) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(workouts))
+	for _, workout := range workouts {
+		ids = append(ids, workout.ID)
+	}
+
+	return ids
 }
