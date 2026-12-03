@@ -65,8 +65,7 @@ func (s Secrets) Validate() error {
 // back the ones presented to it. It is the only thing that holds the signing
 // keys, and the only thing that says whether a token is still good.
 type Issuer struct {
-	Secrets   Secrets
-	validator *jwt.Validator
+	Secrets Secrets
 }
 
 // jwtLeeway forgives a little clock skew between the signer and the reader.
@@ -78,20 +77,7 @@ func NewIssuer(accessKey, refreshKey []byte) *Issuer {
 			AccessKey:  accessKey,
 			RefreshKey: refreshKey,
 		},
-		validator: jwt.NewValidator(
-			jwt.WithLeeway(jwtLeeway),
-		),
 	}
-}
-
-// ValidateClaims reports whether claims are still within the window they were
-// issued for.
-func (i *Issuer) ValidateClaims(claims *Claims) error {
-	if err := i.validator.Validate(claims); err != nil {
-		return fmt.Errorf("claims validate: %w", err)
-	}
-
-	return nil
 }
 
 type TokenType string

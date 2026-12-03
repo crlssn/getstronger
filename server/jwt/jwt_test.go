@@ -87,25 +87,22 @@ func TestMustCreateTokenPanicsOnAnUnknownType(t *testing.T) {
 	})
 }
 
-func TestValidateClaimsRejectsAnExpiredToken(t *testing.T) {
+// Parsing checks expiry itself, so an expired token never yields claims.
+func TestClaimsFromTokenRejectsAnExpiredToken(t *testing.T) {
 	t.Parallel()
 	issuer := jwt.NewIssuer([]byte("access_key"), []byte("refresh_key"))
 
-	expired := &jwt.Claims{
+	expired, err := jwtlib.NewWithClaims(jwtlib.SigningMethodHS256, &jwt.Claims{
 		UserID:    uuid.Must(uuid.NewV4()),
 		ExpiresAt: jwtlib.NewNumericDate(time.Now().UTC().Add(-jwt.ExpiryTimeAccess)),
 		IssuedAt:  jwtlib.NewNumericDate(time.Now().UTC().Add(-2 * jwt.ExpiryTimeAccess)),
 		Subject:   jwt.TokenTypeAccess.String(),
-	}
-	require.Error(t, issuer.ValidateClaims(expired))
+	}).SignedString([]byte("access_key"))
+	require.NoError(t, err)
 
-	live := &jwt.Claims{
-		UserID:    uuid.Must(uuid.NewV4()),
-		ExpiresAt: jwtlib.NewNumericDate(time.Now().UTC().Add(jwt.ExpiryTimeAccess)),
-		IssuedAt:  jwtlib.NewNumericDate(time.Now().UTC()),
-		Subject:   jwt.TokenTypeAccess.String(),
-	}
-	require.NoError(t, issuer.ValidateClaims(live))
+	claims, err := issuer.ClaimsFromToken(expired, jwt.TokenTypeAccess)
+	require.ErrorIs(t, err, jwtlib.ErrTokenExpired)
+	require.Nil(t, claims)
 }
 
 // A token signed with something other than HMAC is refused by the key function

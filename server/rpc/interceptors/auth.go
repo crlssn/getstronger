@@ -151,9 +151,5 @@ func (a *Auth) ClaimsFromHeader(header http.Header) (*jwt.Claims, error) {
 		return nil, fmt.Errorf("claims from token: %w", err)
 	}
 
-	if err = a.jwt.ValidateClaims(claims); err != nil {
-		return nil, fmt.Errorf("validate claims: %w", err)
-	}
-
 	return claims, nil
 }
