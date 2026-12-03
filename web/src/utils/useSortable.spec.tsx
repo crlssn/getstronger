@@ -67,6 +67,77 @@ describe('useSortable', () => {
     expect(second).toHaveBeenCalledWith(1, 0)
   })
 
+  // Moving a row between blocks goes through onEnd, not onUpdate: SortableJS
+  // has already re-parented the row by then, and React expects it back home.
+  describe('a drop into another list', () => {
+    const BlockList = ({ onMoveBetween }: { onMoveBetween: (move: unknown) => void }) => {
+      const list = useSortable<HTMLUListElement>({ onReorder: vi.fn(), onMoveBetween })
+
+      return (
+        <ul ref={list} data-testid="from">
+          {['one', 'two', 'three'].map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ul>
+      )
+    }
+
+    // Stands in for SortableJS: moves the row into `to` the way a drag does,
+    // then reports the drop.
+    const drop = (from: HTMLElement, to: HTMLElement, oldIndex: number, newIndex: number) => {
+      const options = create.mock.calls.at(-1)?.[1] as {
+        onEnd: (event: {
+          from: HTMLElement
+          to: HTMLElement
+          item: Element
+          oldIndex?: number
+          newIndex?: number
+        }) => void
+      }
+      const item = from.children[oldIndex]
+      if (!item) throw new Error(`no row at ${oldIndex}`)
+      to.insertBefore(item, to.children[newIndex] ?? null)
+      options.onEnd({ from, to, item, oldIndex, newIndex })
+      return item
+    }
+
+    test('reports the move with both lists and both positions', () => {
+      const onMoveBetween = vi.fn()
+      render(<BlockList onMoveBetween={onMoveBetween} />)
+      const from = screen.getByTestId('from')
+      const to = document.createElement('ul')
+      to.append(document.createElement('li'))
+
+      drop(from, to, 1, 0)
+
+      expect(onMoveBetween).toHaveBeenCalledWith({ from, fromIndex: 1, to, toIndex: 0 })
+    })
+
+    // React renders both lists from state, and would look for the row where
+    // SortableJS left it.
+    test('puts the row back where it came from before reporting', () => {
+      render(<BlockList onMoveBetween={vi.fn()} />)
+      const from = screen.getByTestId('from')
+      const to = document.createElement('ul')
+
+      const item = drop(from, to, 1, 0)
+
+      expect(to.children).toHaveLength(0)
+      expect(from.children[1]).toBe(item)
+      expect([...from.children].map((row) => row.textContent)).toEqual(['one', 'two', 'three'])
+    })
+
+    test('ignores a drop back into the same list', () => {
+      const onMoveBetween = vi.fn()
+      render(<BlockList onMoveBetween={onMoveBetween} />)
+      const from = screen.getByTestId('from')
+
+      drop(from, from, 0, 2)
+
+      expect(onMoveBetween).not.toHaveBeenCalled()
+    })
+  })
+
   test('does nothing while disabled', () => {
     render(<List onReorder={vi.fn()} enabled={false} />)
 
