@@ -36,6 +36,15 @@ describe('GuestView', () => {
     )
   })
 
+  // WCAG 2.5.3: a link is named by what it shows, so saying it aloud finds it.
+  test('names the brand link by its visible text', () => {
+    renderAt()
+
+    const name = (text: string) => text.startsWith(brandName) && text.endsWith(brandSlogan)
+
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', '/login')
+  })
+
   // The mark is decoration beside a wordmark that already says the name, so
   // an empty alt keeps it out of the accessibility tree entirely.
   test('hides the brand mark from screen readers', () => {
