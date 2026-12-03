@@ -45,22 +45,18 @@ func TestGenerateTokens(t *testing.T) {
 	require.Equal(t, "unexpected token type: ", err.Error())
 
 	_, err = m.ClaimsFromToken(accessToken, jwt.TokenTypeRefresh)
-	require.Error(t, err)
-	require.Equal(t, "token parsing: token is unverifiable: error while executing keyfunc: unexpected subject: access_token", err.Error())
+	require.ErrorIs(t, err, jwt.ErrUnexpectedSubject)
 
 	_, err = m.ClaimsFromToken(refreshToken, jwt.TokenTypeAccess)
-	require.Error(t, err)
-	require.Equal(t, "token parsing: token is unverifiable: error while executing keyfunc: unexpected subject: refresh_token", err.Error())
+	require.ErrorIs(t, err, jwt.ErrUnexpectedSubject)
 
 	m = jwt.NewIssuer([]byte("access_key2"), []byte("refresh_key2"))
 
 	_, err = m.ClaimsFromToken(accessToken, jwt.TokenTypeAccess)
-	require.Error(t, err)
-	require.Equal(t, "token parsing: token signature is invalid: signature is invalid", err.Error())
+	require.ErrorIs(t, err, jwtlib.ErrTokenSignatureInvalid)
 
 	_, err = m.ClaimsFromToken(refreshToken, jwt.TokenTypeRefresh)
-	require.Error(t, err)
-	require.Equal(t, "token parsing: token signature is invalid: signature is invalid", err.Error())
+	require.ErrorIs(t, err, jwtlib.ErrTokenSignatureInvalid)
 }
 
 // A type that is neither of the two is not signed with a fallback key and does
