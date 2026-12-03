@@ -131,3 +131,178 @@ func waitsForLock(ctx context.Context, t *testing.T, db *sql.DB) {
 		return waiting > 0
 	}, 30*time.Second, 10*time.Millisecond, "the second save never waited on the first")
 }
+
+// One athlete, one exercise and two workouts: the record is set in the second,
+// and editing the second is what has to give it back to the first.
+const personalBestEditFixture = `
+INSERT INTO public.auth (id, email, password)
+VALUES ('aaaaaaaa-0059-4000-8000-000000000011', 'edit1@getstronger.test', ''::bytea);
+
+INSERT INTO public.users (id, auth_id, name, username)
+VALUES ('bbbbbbbb-0059-4000-8000-000000000011', 'aaaaaaaa-0059-4000-8000-000000000011', 'Edit One', 'editone');
+
+INSERT INTO public.exercises (id, user_id, title, metrics)
+VALUES ('cccccccc-0059-4000-8000-000000000011', 'bbbbbbbb-0059-4000-8000-000000000011', 'Bench',
+        ARRAY ['weight', 'reps']);
+
+INSERT INTO public.workouts (id, user_id, name, started_at, finished_at)
+VALUES ('dddddddd-0059-4000-8000-000000000011', 'bbbbbbbb-0059-4000-8000-000000000011', 'Earlier',
+        now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'),
+       ('dddddddd-0059-4000-8000-000000000012', 'bbbbbbbb-0059-4000-8000-000000000011', 'Edited',
+        now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
+`
+
+// One athlete and three exercises, so the two ways a pair can lose its last
+// set cannot read each other's record.
+const personalBestRetirementFixture = `
+INSERT INTO public.auth (id, email, password)
+VALUES ('aaaaaaaa-0059-4000-8000-000000000021', 'retire1@getstronger.test', ''::bytea);
+
+INSERT INTO public.users (id, auth_id, name, username)
+VALUES ('bbbbbbbb-0059-4000-8000-000000000021', 'aaaaaaaa-0059-4000-8000-000000000021', 'Retire One', 'retireone');
+
+INSERT INTO public.exercises (id, user_id, title, metrics)
+VALUES ('cccccccc-0059-4000-8000-000000000021', 'bbbbbbbb-0059-4000-8000-000000000021', 'Deadlift',
+        ARRAY ['weight', 'reps']),
+       ('cccccccc-0059-4000-8000-000000000022', 'bbbbbbbb-0059-4000-8000-000000000021', 'Row',
+        ARRAY ['weight', 'reps']),
+       ('cccccccc-0059-4000-8000-000000000023', 'bbbbbbbb-0059-4000-8000-000000000021', 'Pull-up',
+        ARRAY ['weight', 'reps']);
+
+INSERT INTO public.workouts (id, user_id, name, started_at, finished_at)
+VALUES ('dddddddd-0059-4000-8000-000000000021', 'bbbbbbbb-0059-4000-8000-000000000021', 'Only',
+        now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
+`
+
+const storedBestWorkout = `
+SELECT s.weight, s.workout_id
+FROM public.personal_bests pb
+         JOIN public.sets s ON s.id = pb.set_id
+WHERE pb.exercise_id = $1`
+
+const storedBestCount = `
+SELECT count(*)
+FROM public.personal_bests
+WHERE user_id = $1
+  AND exercise_id = $2`
+
+// TestPersonalBestFallsBackWhenAnEditedWorkoutLosesIt edits a saved workout
+// the way Repo.UpdateWorkoutSets does — one transaction, every set of that
+// workout deleted and the edited ones written back — so the edit runs
+// personal_bests_on_set_delete's refresh over the history that is left and
+// then personal_bests_on_set_insert's promotion over what was added.
+//
+// Lowering the weight on the set that held the record has to lower the record.
+// Without the refresh half, the athlete keeps a personal best they edited away,
+// and nothing fails: only a delete or an update re-reads the history, so the
+// stored value stays wrong until the next one.
+func TestPersonalBestFallsBackWhenAnEditedWorkoutLosesIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	c := container.NewContainer(ctx)
+	t.Cleanup(func() { require.NoError(t, c.Terminate(ctx)) })
+
+	_, err := c.DB.ExecContext(ctx, personalBestEditFixture)
+	require.NoError(t, err)
+
+	const (
+		userID         = "bbbbbbbb-0059-4000-8000-000000000011"
+		exerciseID     = "cccccccc-0059-4000-8000-000000000011"
+		earlierWorkout = "dddddddd-0059-4000-8000-000000000011"
+		editedWorkout  = "dddddddd-0059-4000-8000-000000000012"
+	)
+
+	for _, logged := range []struct {
+		workoutID string
+		weight    float64
+	}{
+		{workoutID: earlierWorkout, weight: 100},
+		{workoutID: editedWorkout, weight: 150},
+	} {
+		_, err = c.DB.ExecContext(ctx, insertSet, logged.workoutID, exerciseID, userID, logged.weight)
+		require.NoError(t, err)
+	}
+
+	var (
+		weight    float64
+		workoutID string
+	)
+	require.NoError(t, c.DB.QueryRowContext(ctx, storedBestWorkout, exerciseID).Scan(&weight, &workoutID))
+	require.InDelta(t, 150.0, weight, 0.001, "the heavier of the two workouts holds the record")
+
+	// The edit: 150 kg becomes 90 kg, as the one transaction the repo sends.
+	tx, err := c.DB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, `DELETE FROM public.sets WHERE workout_id = $1`, editedWorkout)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, insertSet, editedWorkout, exerciseID, userID, 90)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit())
+
+	require.NoError(t, c.DB.QueryRowContext(ctx, storedBestWorkout, exerciseID).Scan(&weight, &workoutID))
+	require.InDelta(t, 100.0, weight, 0.001, "the record falls back to the best of the sets left")
+	require.Equal(t, earlierWorkout, workoutID, "the record is the earlier workout's set")
+}
+
+// TestPersonalBestIsRetiredWhenTheLastSetGoes covers refresh_personal_bests'
+// retired CTE: a pair with no sets left holds no record. An exercise the
+// athlete has no sets for must not keep one, since the dashboard, every set
+// list, the public profile and the feed all read it.
+func TestPersonalBestIsRetiredWhenTheLastSetGoes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	c := container.NewContainer(ctx)
+	t.Cleanup(func() { require.NoError(t, c.Terminate(ctx)) })
+
+	_, err := c.DB.ExecContext(ctx, personalBestRetirementFixture)
+	require.NoError(t, err)
+
+	const (
+		userID    = "bbbbbbbb-0059-4000-8000-000000000021"
+		deleted   = "cccccccc-0059-4000-8000-000000000021"
+		moved     = "cccccccc-0059-4000-8000-000000000022"
+		movedOnto = "cccccccc-0059-4000-8000-000000000023"
+		workoutID = "dddddddd-0059-4000-8000-000000000021"
+	)
+
+	// The set holding the record is deleted. The reference from
+	// personal_bests takes the row with it, so this pins the outcome rather
+	// than the CTE; the subtest below is what reaches it.
+	t.Run("the last set is deleted", func(t *testing.T) {
+		_, err := c.DB.ExecContext(ctx, insertSet, workoutID, deleted, userID, 80)
+		require.NoError(t, err)
+
+		var stored int
+		require.NoError(t, c.DB.QueryRowContext(ctx, storedBestCount, userID, deleted).Scan(&stored))
+		require.Equal(t, 1, stored, "the only set logged is the record")
+
+		_, err = c.DB.ExecContext(ctx,
+			`DELETE FROM public.sets WHERE exercise_id = $1`, deleted)
+		require.NoError(t, err)
+
+		require.NoError(t, c.DB.QueryRowContext(ctx, storedBestCount, userID, deleted).Scan(&stored))
+		require.Equal(t, 0, stored, "a pair with no sets left holds no record")
+	})
+
+	// Retagging a set as another exercise empties the pair it left without
+	// deleting anything, so nothing cascades and the retired CTE is the only
+	// thing that can drop the stale record.
+	t.Run("the last set is moved to another exercise", func(t *testing.T) {
+		_, err := c.DB.ExecContext(ctx, insertSet, workoutID, moved, userID, 70)
+		require.NoError(t, err)
+
+		_, err = c.DB.ExecContext(ctx,
+			`UPDATE public.sets SET exercise_id = $1 WHERE exercise_id = $2`, movedOnto, moved)
+		require.NoError(t, err)
+
+		var stored int
+		require.NoError(t, c.DB.QueryRowContext(ctx, storedBestCount, userID, moved).Scan(&stored))
+		require.Equal(t, 0, stored, "the exercise the set left holds no record")
+
+		var weight float64
+		require.NoError(t, c.DB.QueryRowContext(ctx, storedBest, movedOnto).Scan(&weight))
+		require.InDelta(t, 70.0, weight, 0.001, "the exercise it joined holds it instead")
+	})
+}
