@@ -25,7 +25,7 @@ node = "24.19.0"
     depends = ["go"]
 }
 "go:github.com/stephenafamo/bob/gen/bobgen-psql" = {
-    version = "v0.50.0",
+    version = "v0.51.0",
     depends = ["go"]
 }
 "go:go.uber.org/mock/mockgen" = {
@@ -138,7 +138,7 @@ dsn="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}?ssl
 "$migrate" -path "$DB_MIGRATIONS_PATH" -database "$dsn" -verbose down --all
 "$migrate" -path "$DB_MIGRATIONS_PATH" -database "$dsn" -verbose up
 PSQL_DSN="$dsn" "$bobgen" -c "$DB_CONFIG_PATH"
-git apply --ignore-space-change database/bobgen-v0.50.0.patch
+git apply --ignore-space-change database/bobgen-v0.51.0.patch
 ''']
 
 [tasks."db:migrate"]
@@ -157,7 +157,7 @@ dsn="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}?ssl
 
 "$migrate" -path "$DB_MIGRATIONS_PATH" -database "$dsn" -verbose up
 PSQL_DSN="$dsn" "$bobgen" -c "$DB_CONFIG_PATH"
-git apply --ignore-space-change database/bobgen-v0.50.0.patch
+git apply --ignore-space-change database/bobgen-v0.51.0.patch
 ''']
 
 [tasks."db:seed"]
