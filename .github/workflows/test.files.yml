@@ -1,0 +1,35 @@
+# Every tracked text file ends in a newline. The rule is about the files the
+# other workflows do not look at as much as the ones they do, so this one
+# carries no paths filter and reports on every pull request.
+name: test files
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  newlines:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Check that every tracked text file ends in a newline
+        run: ./scripts/lint_newlines.sh

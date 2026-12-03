@@ -496,10 +496,18 @@ run = ["goimports -w .", "gofumpt -l -w ."]
 [tasks.lint]
 description = "Lint all code"
 run = [
+    # First because it covers the whole tree and costs a second, where the
+    # three below cost a minute each and cover one area apiece.
+    { task = "lint:newlines" },
     { task = "lint:web" },
     { task = "lint:protos" },
     { task = "lint:backend" },
 ]
+
+[tasks."lint:newlines"]
+alias = "lint_newlines"
+description = "Check that every tracked text file ends in a newline"
+run = "./scripts/lint_newlines.sh"
 
 [tasks."lint:web"]
 alias = "lint_web"
