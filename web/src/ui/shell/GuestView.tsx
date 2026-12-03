@@ -1,23 +1,17 @@
-import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 
-import { brandName, brandNameParts, brandSlogan } from '@/brand'
+import { brandNameParts, brandSlogan } from '@/brand'
 import { AppScreenTransition } from '@/ui/shell/AppScreenTransition'
 import styles from './GuestView.module.css'
 
 /** The shell a signed-out visitor sees: the brand, and one narrow column. */
 export const GuestView = () => {
-  const { t } = useTranslation()
   const { pathname } = useLocation()
 
   return (
     <div className={styles.guestShell}>
       <header className={styles.guestHeader}>
-        <Link
-          to="/login"
-          className={styles.guestBrand}
-          aria-label={t('auth.loginTitle', { brand: brandName })}
-        >
+        <Link to="/login" className={styles.guestBrand}>
           <span className={styles.guestBrandMark}>
             <img src="/favicon.png" alt="" />
           </span>

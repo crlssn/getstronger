@@ -3,11 +3,16 @@
 /* Half the height the up-next card used to be: the whole card is the tap
  * target, and the row below it gets back what the two stacked buttons took. */
 .card {
-  @apply flex h-full items-center gap-4 rounded-sheet bg-surface-inverse px-5 py-4 text-left text-text-inverse shadow-raised transition;
+  @apply relative flex h-full items-center gap-4 rounded-sheet bg-surface-inverse px-5 py-4 text-left text-text-inverse shadow-raised transition;
 }
 
 .card:hover {
   @apply shadow-overlay;
+}
+
+/* The play is the link, and the ring it would draw belongs to the card. */
+.card:has(.play:focus-visible) {
+  @apply ring-2 ring-ink-muted ring-offset-2 ring-offset-canvas;
 }
 
 /* The routine waiting behind the one that is up next steps back rather than
@@ -43,6 +48,15 @@
 /* The card starts the workout, so it wears the play the button used to. */
 .play {
   @apply grid size-14 shrink-0 place-items-center rounded-full bg-text-inverse text-ink-strong;
+}
+
+/* Stretched over the card, so the whole of it is the tap target. */
+.play::after {
+  @apply absolute inset-0 rounded-sheet content-[''];
+}
+
+.play:focus-visible {
+  @apply ring-0 ring-offset-0;
 }
 
 .play svg {

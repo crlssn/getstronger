@@ -28,7 +28,8 @@ interface Props {
  * The card that starts a routine: what it is, how long it takes, and a play.
  *
  * The whole card is the tap target, and it reads the same wherever a routine
- * is offered — the dashboard's row, and the top of the training list.
+ * is offered — the dashboard's row, and the top of the training list. The link
+ * is the play, stretched over the card, so its name never hides the card's text.
  */
 export const RoutineStartCard = ({
   to,
@@ -44,12 +45,7 @@ export const RoutineStartCard = ({
   const Heading = headingLevel === 3 ? 'h3' : 'h2'
 
   return (
-    <Link
-      aria-label={label}
-      className={cn(styles.card, stepped && styles.stepped, className)}
-      to={to}
-      onClick={onClick}
-    >
+    <div className={cn(styles.card, stepped && styles.stepped, className)}>
       <div className={styles.copy}>
         <p className={styles.eyebrow}>{eyebrow}</p>
         <Heading>{name}</Heading>
@@ -57,9 +53,9 @@ export const RoutineStartCard = ({
             spread the card down the screen. */}
         <p className={styles.meta}>{meta}</p>
       </div>
-      <span aria-hidden="true" className={styles.play}>
-        <PlayIcon />
-      </span>
-    </Link>
+      <Link aria-label={label} className={styles.play} to={to} onClick={onClick}>
+        <PlayIcon aria-hidden="true" />
+      </Link>
+    </div>
   )
 }
