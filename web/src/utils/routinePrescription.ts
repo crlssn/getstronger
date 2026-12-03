@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next'
+
 import type { RoutineExercise } from '@/proto/api/v1/routine_service_pb'
 import type { DistanceUnit } from '@/proto/api/v1/shared_pb'
 import type { ExerciseTracking } from '@/utils/routineGroups'
@@ -27,14 +29,12 @@ export interface Prescription {
   value: string
 }
 
-type Translate = (key: string, values?: Record<string, unknown>) => string
-
 /**
  * The three ways an occurrence's work may be counted, as the segmented control
  * offers them. Asked in the same order and the same words wherever it is asked:
  * when the exercise is picked, and when its prescription is changed.
  */
-export const trackingOptions = (t: Translate): { label: string; value: ExerciseTracking }[] => [
+export const trackingOptions = (t: TFunction): { label: string; value: ExerciseTracking }[] => [
   { label: t('routine.form.blocks.sets'), value: 'sets' },
   { label: t('routine.form.blocks.timed'), value: 'timed' },
   { label: t('routine.form.blocks.distance'), value: 'distance' },
@@ -46,7 +46,7 @@ export const trackingOptions = (t: Translate): { label: string; value: ExerciseT
  */
 export const prescriptionOf = (
   entry: Prescribed,
-  t: Translate,
+  t: TFunction,
   distanceUnit?: DistanceUnit,
 ): Prescription => {
   switch (entry.tracking) {
