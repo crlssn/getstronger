@@ -410,9 +410,7 @@ describe('CreateRoutine', () => {
 
     expect(screen.queryByText('Block A')).not.toBeInTheDocument()
     expect(screen.queryByText('A')).not.toBeInTheDocument()
-    expect(blockChip('Block A')).toHaveTextContent(
-      'Straight',
-    )
+    expect(blockChip('Block A')).toHaveTextContent('Straight')
 
     await userEvent.click(screen.getByRole('button', { name: 'Add block' }))
 
@@ -636,9 +634,7 @@ describe('CreateRoutine', () => {
     // A length read off a clock, not a second count — and a real value from the
     // moment it is picked rather than a placeholder for one written down
     // somewhere else.
-    expect(
-      exerciseChip('Bench press'),
-    ).toHaveTextContent('1:30 rest')
+    expect(exerciseChip('Bench press')).toHaveTextContent('1:30 rest')
 
     await openExercise('Bench press')
     const stepper = screen.getByRole('button', { name: 'Add 30 seconds to Rest between sets' })
@@ -671,9 +667,7 @@ describe('CreateRoutine', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add a set to Sets' }))
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
 
-    expect(
-      exerciseChip('Bench press'),
-    ).toHaveTextContent('4 sets')
+    expect(exerciseChip('Bench press')).toHaveTextContent('4 sets')
 
     await userEvent.click(screen.getByRole('button', { name: 'Create routine' }))
 
@@ -721,9 +715,7 @@ describe('CreateRoutine', () => {
     await userEvent.type(screen.getByLabelText('Routine name'), 'Full body')
     await addExercise(/Bench press/)
 
-    expect(
-      exerciseChip('Bench press'),
-    ).toHaveTextContent('Timed')
+    expect(exerciseChip('Bench press')).toHaveTextContent('Timed')
   })
 
   // The walk-run of the ticket, built as one routine: a warm-up, a block of run
