@@ -167,6 +167,23 @@ var Users = Table[
 			Where:         "",
 			Include:       []string{},
 		},
+		IdxUsersUsernameTRGM: index{
+			Type: "gin",
+			Name: "idx_users_username_trgm",
+			Columns: []indexColumn{
+				{
+					Name:         "username",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+			},
+			Unique:        false,
+			Comment:       "",
+			NullsFirst:    []bool{false},
+			NullsDistinct: false,
+			Where:         "",
+			Include:       []string{},
+		},
 		UsersAuthIDKey: index{
 			Type: "btree",
 			Name: "users_auth_id_key",
@@ -253,12 +270,13 @@ type userIndexes struct {
 	UsersPkey              index
 	IdxUsersFullNameSearch index
 	IdxUsersUsernameLower  index
+	IdxUsersUsernameTRGM   index
 	UsersAuthIDKey         index
 }
 
 func (i userIndexes) AsSlice() []index {
 	return []index{
-		i.UsersPkey, i.IdxUsersFullNameSearch, i.IdxUsersUsernameLower, i.UsersAuthIDKey,
+		i.UsersPkey, i.IdxUsersFullNameSearch, i.IdxUsersUsernameLower, i.IdxUsersUsernameTRGM, i.UsersAuthIDKey,
 	}
 }
 
