@@ -419,7 +419,6 @@ export const en = {
     card: {
       viewDetails: 'View {name} workout details',
       actionsAria: 'Workout actions',
-      viewProfile: 'View {name}’s profile',
       prBadge_one: 'New PR',
       prBadge_other: '{count} new PRs',
       rep_one: 'Rep this workout, {count} rep',
@@ -1436,7 +1435,6 @@ export const sv = {
     card: {
       viewDetails: 'Visa detaljer för träningspasset {name}',
       actionsAria: 'Åtgärder för träningspasset',
-      viewProfile: 'Visa {name}s profil',
       prBadge_one: 'Nytt rekord',
       prBadge_other: '{count} nya rekord',
       rep_one: 'Reppa det här passet, {count} repp',

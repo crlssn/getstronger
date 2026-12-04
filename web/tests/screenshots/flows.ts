@@ -275,7 +275,7 @@ export const flows: Flow[] = [
           await page.getByLabel('Routine name').fill(circuitName)
           circuitExercises = [await pickExercise(page, 0), await pickExercise(page, 1)]
 
-          await page.getByRole('button', { name: 'Block settings: Block A', exact: true }).click()
+          await page.getByRole('button', { name: /^Block settings: Block A\s/ }).click()
           await stepRest(page, 'Rest after each exercise', 'Add')
           await stepRest(page, 'Rest after each round', 'Add')
           await closeSheet(page)
@@ -382,7 +382,7 @@ export const flows: Flow[] = [
           await pickExercise(page, 0, 0)
           await pickExercise(page, 1, 1)
           await pickExercise(page, 2, 1)
-          await page.getByRole('button', { name: 'Block settings: Repeat', exact: true }).click()
+          await page.getByRole('button', { name: /^Block settings: Repeat\s/ }).click()
           for (const _ of [1, 2]) {
             await page.getByRole('button', { name: 'Add a round to Rounds' }).click()
           }
