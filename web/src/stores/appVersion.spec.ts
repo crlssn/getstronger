@@ -2,6 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const bridge = vi.hoisted(() => ({ native: false }))
+
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: () => bridge.native },
+}))
+
 import { fetchDeployedVersion, isOutdated, useAppVersionStore } from './appVersion'
 
 describe('isOutdated', () => {
@@ -129,5 +135,112 @@ describe('useAppVersionStore', () => {
     await store().check()
 
     expect(store().updateAvailable).toBe(true)
+  })
+})
+
+// Mirrors the store's own interval, so shortening or lengthening it there
+// fails this spec rather than passing quietly.
+const pollIntervalMs = 5 * 60 * 1000
+
+const visibility = (state: DocumentVisibilityState) =>
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+
+const backgroundThenForeground = async () => {
+  visibility('hidden')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await vi.advanceTimersByTimeAsync(0)
+}
+
+describe('useAppVersionStore.start', () => {
+  const store = () => useAppVersionStore.getState()
+
+  beforeEach(() => {
+    bridge.native = false
+    // The poller is a production-only concern, and returns immediately without this.
+    vi.stubEnv('PROD', true)
+    vi.useFakeTimers()
+    useAppVersionStore.setState({
+      runningVersion: 'abc123',
+      updateAvailable: false,
+      dismissedVersion: '',
+    })
+  })
+
+  afterEach(() => {
+    // `timer` is a module singleton: a test that left it set would make the next
+    // `start()` return early.
+    store().stop()
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('checks on start and again on every interval', async () => {
+    const fetchMock = respondWith({ version: 'abc123' })
+
+    store().start()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(pollIntervalMs)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  // A tab left open for hours is the likeliest place to be running a dead build.
+  it('re-checks when a backgrounded tab comes back', async () => {
+    const fetchMock = respondWith({ version: 'abc123' })
+    store().start()
+    await vi.advanceTimersByTimeAsync(0)
+    fetchMock.mockClear()
+
+    await backgroundThenForeground()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    visibility('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  // Native assets ship inside the binary, so a web deploy changes nothing there.
+  it('does not poll inside the native app', async () => {
+    bridge.native = true
+    const fetchMock = respondWith({ version: 'abc123' })
+    const listen = vi.spyOn(document, 'addEventListener')
+
+    store().start()
+    await vi.advanceTimersByTimeAsync(pollIntervalMs)
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(listen).not.toHaveBeenCalledWith('visibilitychange', expect.anything())
+  })
+
+  it('runs one poller however often it is started', async () => {
+    const fetchMock = respondWith({ version: 'abc123' })
+
+    store().start()
+    store().start()
+    await vi.advanceTimersByTimeAsync(pollIntervalMs)
+
+    // One check on the first start and one on the single interval, not two of each.
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops polling and listening', async () => {
+    const fetchMock = respondWith({ version: 'abc123' })
+    store().start()
+    await vi.advanceTimersByTimeAsync(0)
+    fetchMock.mockClear()
+
+    store().stop()
+    visibility('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(pollIntervalMs)
+
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
