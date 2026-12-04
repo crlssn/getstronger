@@ -1788,12 +1788,6 @@ func GetWorkoutCommentWithID(id uuid.UUID) GetWorkoutCommentOpt {
 	}
 }
 
-func GetWorkoutCommentWithWorkout() GetWorkoutCommentOpt {
-	return func() bob.Mod[*dialect.SelectQuery] {
-		return models.Preload.WorkoutComment.Workout()
-	}
-}
-
 func (r *Repo) GetWorkoutComment(ctx context.Context, opts ...GetWorkoutCommentOpt) (*training.WorkoutComment, error) {
 	query := make([]bob.Mod[*dialect.SelectQuery], 0, len(opts))
 	for _, opt := range opts {
