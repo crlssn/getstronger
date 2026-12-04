@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('@/http/requests', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/http/requests')>()),
+  consumeRequestError: vi.fn(),
   consumeRequestNotFound: vi.fn(),
   getPlan: vi.fn(),
   listRoutines: vi.fn(),
@@ -33,6 +34,7 @@ import { PlansView } from './PlansView'
 import { ViewPlan } from './ViewPlan'
 
 const mocked = {
+  consumeRequestError: vi.mocked(requests.consumeRequestError),
   consumeRequestNotFound: vi.mocked(requests.consumeRequestNotFound),
   getPlan: vi.mocked(requests.getPlan),
   listRoutines: vi.mocked(requests.listRoutines),
@@ -58,7 +60,16 @@ const accept = async () => {
   useConfirmationStore.getState().accept()
 }
 
+const decline = async () => {
+  await waitFor(() => expect(useConfirmationStore.getState().confirmation).not.toBeNull())
+  useConfirmationStore.getState().dismiss()
+}
+
 beforeEach(() => {
+  // Nothing restores a spy on a store singleton's method, so without this one
+  // test's `activate` answers the next one's click and carries its call count
+  // into an assertion that nothing was called.
+  vi.restoreAllMocks()
   lowerKeyboard()
   useActivityStore.setState({ routineLastPerformed: {}, loaded: true, failed: false })
   Object.values(mocked).forEach((mock) => mock.mockReset())
@@ -358,6 +369,154 @@ describe('ViewPlan', () => {
     expect(await screen.findByRole('button', { name: 'Pause' })).toBeInTheDocument()
   })
 
+  // The page's own two actions. The suite asserted that the buttons render and
+  // then never pressed either, so nothing held the confirm, the store call, the
+  // reload or the refusal in place.
+  test('activates the plan once confirmed, and refreshes the dashboard', async () => {
+    const activate = vi
+      .spyOn(usePlanStore.getState(), 'activate')
+      .mockResolvedValue(plan({ active: true }))
+    const load = vi.mocked(useDashboardStore.getState().load)
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Make active' }))
+    await waitFor(() =>
+      expect(useConfirmationStore.getState().confirmation?.title).toBe('Make this plan active?'),
+    )
+    await accept()
+
+    await waitFor(() => expect(activate).toHaveBeenCalledWith('plan-1'))
+    // The plan that came back is what the page shows, rather than the one it
+    // loaded with: the next workout is the activated plan's.
+    expect(await screen.findByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    expect(screen.getByText('Active')).toBeVisible()
+    // The home screen leads with the active plan, so it is stale until reloaded.
+    await waitFor(() => expect(load).toHaveBeenCalled())
+  })
+
+  test('leaves the plan paused when the activation is declined', async () => {
+    const activate = vi.spyOn(usePlanStore.getState(), 'activate').mockResolvedValue(undefined)
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Make active' }))
+    await decline()
+
+    expect(activate).not.toHaveBeenCalled()
+    expect(vi.mocked(useDashboardStore.getState().load)).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Make active' })).toBeInTheDocument()
+  })
+
+  test('pauses the running plan once confirmed, and refreshes the dashboard', async () => {
+    mocked.getPlan.mockResolvedValue(
+      create(GetPlanResponseSchema, { plan: plan({ active: true }) }),
+    )
+    const pause = vi.spyOn(usePlanStore.getState(), 'pause').mockResolvedValue(true)
+    const load = vi.mocked(useDashboardStore.getState().load)
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+    await waitFor(() =>
+      expect(useConfirmationStore.getState().confirmation?.title).toBe('Pause this plan?'),
+    )
+    await accept()
+
+    await waitFor(() => expect(pause).toHaveBeenCalled())
+    expect(await screen.findByRole('button', { name: 'Make active' })).toBeInTheDocument()
+    expect(screen.queryByText('Active')).not.toBeInTheDocument()
+    await waitFor(() => expect(load).toHaveBeenCalled())
+  })
+
+  test('keeps the plan running when the pause is declined', async () => {
+    mocked.getPlan.mockResolvedValue(
+      create(GetPlanResponseSchema, { plan: plan({ active: true }) }),
+    )
+    const pause = vi.spyOn(usePlanStore.getState(), 'pause').mockResolvedValue(false)
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+    await decline()
+
+    expect(pause).not.toHaveBeenCalled()
+    expect(await screen.findByText('Active')).toBeVisible()
+  })
+
+  // A refusal answers with void and leaves its message behind for the caller to
+  // collect, so the page says what the backend said rather than a generic line.
+  test("says why the activation failed, in the backend's own words", async () => {
+    vi.spyOn(usePlanStore.getState(), 'activate').mockResolvedValue(undefined)
+    mocked.consumeRequestError.mockReturnValueOnce('That plan no longer exists')
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Make active' }))
+    await accept()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That plan no longer exists')
+
+    // A second attempt that fails with nothing to say falls back to the
+    // generic line instead of showing an empty one.
+    await userEvent.click(screen.getByRole('button', { name: 'Make active' }))
+    await accept()
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong'))
+    // Nothing is shown as active on the strength of a refused activation.
+    expect(screen.getByRole('button', { name: 'Make active' })).toBeInTheDocument()
+    expect(screen.queryByText('Active')).not.toBeInTheDocument()
+  })
+
+  // The refusal is cleared before the retry, or the plan reads as active with
+  // the last failure's message still sitting under it.
+  test('clears the refusal once the activation goes through', async () => {
+    vi.spyOn(usePlanStore.getState(), 'activate')
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(plan({ active: true }))
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Make active' }))
+    await accept()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Make active' }))
+    await accept()
+
+    expect(await screen.findByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('falls back to a generic message when a pause fails without one', async () => {
+    mocked.getPlan.mockResolvedValue(
+      create(GetPlanResponseSchema, { plan: plan({ active: true }) }),
+    )
+    vi.spyOn(usePlanStore.getState(), 'pause').mockResolvedValue(false)
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+    await accept()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    // The plan is still the active one, because the pause did not happen.
+    expect(screen.getByText('Active')).toBeVisible()
+  })
+
+  test('clears the refusal once the pause goes through', async () => {
+    mocked.getPlan.mockResolvedValue(
+      create(GetPlanResponseSchema, { plan: plan({ active: true }) }),
+    )
+    vi.spyOn(usePlanStore.getState(), 'pause')
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true)
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+    await accept()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    await accept()
+
+    expect(await screen.findByRole('button', { name: 'Make active' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   test('deletes the plan and returns to the list, once confirmed', async () => {
     const remove = vi.spyOn(usePlanStore.getState(), 'remove').mockResolvedValue(true)
     render()
@@ -367,6 +526,28 @@ describe('ViewPlan', () => {
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith('plan-1'))
     expect(await screen.findByText('plans')).toBeInTheDocument()
+  })
+
+  test('stays on the plan and says so when the delete fails', async () => {
+    vi.spyOn(usePlanStore.getState(), 'remove').mockResolvedValue(false)
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete$/ }))
+    await accept()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(screen.queryByText('plans')).not.toBeInTheDocument()
+  })
+
+  test('deletes nothing when the delete is declined', async () => {
+    const remove = vi.spyOn(usePlanStore.getState(), 'remove').mockResolvedValue(true)
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete$/ }))
+    await decline()
+
+    expect(remove).not.toHaveBeenCalled()
+    expect(screen.queryByText('plans')).not.toBeInTheDocument()
   })
 
   // Deleting a routine takes it out of every plan that trained it, so a plan
