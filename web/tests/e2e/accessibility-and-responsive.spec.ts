@@ -244,6 +244,30 @@ test('still scrolls a guest screen taller than the screen it is on', async ({ pa
   await expect(last).toBeInViewport()
 })
 
+// The header is the guest screens' only brand and only way back to /login, so
+// it stays put under the status bar while the form scrolls beneath it.
+test('pins the guest header below the status bar while the form scrolls', async ({ page }) => {
+  const session = await page.context().newCDPSession(page)
+  await emulateStatusBarInset(session, statusBarInset)
+  await page.setViewportSize({ height: 420, width: 390 })
+  const header = page.getByRole('banner')
+
+  await page.goto('/signup')
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
+  await expect.poll(() => insetSpent(page)).toBe(statusBarInset)
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  expect(await boxOf(header)).toMatchObject({ y: statusBarInset })
+
+  // A field revealed from above lands below the header, not behind it.
+  // Chromium centres a focused field; WebKit aligns its nearest edge, as here.
+  const name = page.getByLabel('Name', { exact: true })
+  await name.evaluate((field) => field.scrollIntoView({ block: 'nearest' }))
+  const { y, height } = await boxOf(header)
+  expect((await boxOf(name)).y).toBeGreaterThanOrEqual(y + height)
+})
+
 // Colours rather than tokens: a band still naming --color-canvas while the
 // shell below it had moved on would read as correct and look wrong.
 const paperOf = (element: Locator) =>
