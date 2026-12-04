@@ -4,7 +4,12 @@ import { cn } from '@/ui/cn'
 import styles from './AppValueChip.module.css'
 
 interface Props {
-  /** The chip's accessible name. A value on its own names nothing. */
+  /**
+   * What the value belongs to, read before it.
+   *
+   * A value on its own names nothing, and a name that replaced the value would
+   * hide the words on screen from someone saying them to voice control.
+   */
   label: string
   /** What the chip reads — a duration, a count, a unit. */
   value: ReactNode
@@ -40,14 +45,17 @@ export const AppValueChip = ({
   <button
     type="button"
     className={cn(styles.chip, expanded && styles.expanded, className)}
-    aria-label={label}
     aria-expanded={expanded}
     onClick={onClick}
   >
+    {/* The spaces keep the words apart when read; a grid or flex container
+        drops them from the layout, so they draw nothing. */}
+    <span className="sr-only">{label}</span>{' '}
     {/* The pill is painted inside the button rather than as it: a chip drawn at
         the tap-target floor reads as a slab beside the name it belongs to. */}
     <span className={styles.pill}>
       {caption && <span className={styles.caption}>{caption}</span>}
+      {caption && ' '}
       {value}
     </span>
   </button>

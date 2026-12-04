@@ -35,17 +35,24 @@ describe('CardWorkoutComment', () => {
     expect(screen.getByText('2 hours ago')).toBeInTheDocument()
   })
 
-  test('takes the reader to the author from the avatar too', () => {
-    renderWithProviders(<CardWorkoutComment comment="Nice" user={user} />)
+  // The handle beside it reaches the same profile, so the avatar is a second
+  // way in for a pointer only. Named "View Alex Morgan’s profile" while
+  // showing "AM", a voice-control user could not say it (WCAG 2.5.3).
+  test('takes a pointer to the author from the avatar, and leaves it out for anyone else', () => {
+    const { container } = renderWithProviders(<CardWorkoutComment comment="Nice" user={user} />)
 
-    expect(screen.getByRole('link', { name: 'View Alex Morgan’s profile' })).toHaveTextContent('AM')
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    const avatar = container.querySelector('a[aria-hidden="true"]')
+    expect(avatar).toHaveAttribute('href', '/users/user-1')
+    expect(avatar).toHaveAttribute('tabindex', '-1')
+    expect(avatar).toHaveTextContent('AM')
   })
 
   // Rather than an empty square: a comment always has an author, even when the
   // response did not carry their name.
   test('falls back to the brand’s initials without a name', () => {
-    renderWithProviders(<CardWorkoutComment comment="Nice" />)
+    const { container } = renderWithProviders(<CardWorkoutComment comment="Nice" />)
 
-    expect(screen.getAllByRole('link')[0]).toHaveTextContent('GS')
+    expect(container.querySelector('a[aria-hidden="true"]')).toHaveTextContent('GS')
   })
 })

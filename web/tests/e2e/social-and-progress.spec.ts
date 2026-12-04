@@ -3,6 +3,7 @@ import {
   allowRuntimeErrors,
   boxOf,
   expect,
+  expectAccessible,
   logIn,
   logInAs,
   newUserEmail,
@@ -167,6 +168,8 @@ test.describe('social feed and discovery', () => {
     await page.getByLabel('Add a comment').fill(comment)
     await page.getByRole('button', { name: 'Post comment' }).click()
     await expect(page.getByText(comment, { exact: true })).toBeVisible()
+    // The comment's avatar is named by nothing it does not show.
+    await expectAccessible(page)
   })
 
   // The feed is other people's sessions, and one can go between the page

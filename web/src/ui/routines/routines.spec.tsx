@@ -37,6 +37,13 @@ import { CreateRoutine } from './CreateRoutine'
 import { EditRoutine } from './EditRoutine'
 import { ListRoutines } from './ListRoutines'
 
+// A row's chip is named by what it opens, followed by the words it shows.
+const blockChip = (title: string) =>
+  screen.getByRole('button', { name: (name) => name.startsWith(`Block settings: ${title} `) })
+
+const exerciseChip = (exercise: string) =>
+  screen.getByRole('button', { name: (name) => name.startsWith(`Exercise settings: ${exercise} `) })
+
 const mocked = {
   listRoutines: vi.mocked(requests.listRoutines),
   createRoutine: vi.mocked(requests.createRoutine),
@@ -327,11 +334,9 @@ describe('CreateRoutine', () => {
     await userEvent.click(within(sheet).getByRole('button', { name }))
   }
 
-  const openBlock = (title: string) =>
-    userEvent.click(screen.getByRole('button', { name: `Block settings: ${title}` }))
+  const openBlock = (title: string) => userEvent.click(blockChip(title))
 
-  const openExercise = (name: string) =>
-    userEvent.click(screen.getByRole('button', { name: `Exercise settings: ${name}` }))
+  const openExercise = (name: string) => userEvent.click(exerciseChip(name))
 
   // A routine with no name or no exercises is not a routine yet.
   test('will not save until it has a name and an exercise', async () => {
@@ -405,9 +410,7 @@ describe('CreateRoutine', () => {
 
     expect(screen.queryByText('Block A')).not.toBeInTheDocument()
     expect(screen.queryByText('A')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Block settings: Block A' })).toHaveTextContent(
-      'Straight',
-    )
+    expect(blockChip('Block A')).toHaveTextContent('Straight')
 
     await userEvent.click(screen.getByRole('button', { name: 'Add block' }))
 
@@ -631,9 +634,7 @@ describe('CreateRoutine', () => {
     // A length read off a clock, not a second count — and a real value from the
     // moment it is picked rather than a placeholder for one written down
     // somewhere else.
-    expect(
-      screen.getByRole('button', { name: 'Exercise settings: Bench press' }),
-    ).toHaveTextContent('1:30 rest')
+    expect(exerciseChip('Bench press')).toHaveTextContent('1:30 rest')
 
     await openExercise('Bench press')
     const stepper = screen.getByRole('button', { name: 'Add 30 seconds to Rest between sets' })
@@ -666,9 +667,7 @@ describe('CreateRoutine', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add a set to Sets' }))
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
 
-    expect(
-      screen.getByRole('button', { name: 'Exercise settings: Bench press' }),
-    ).toHaveTextContent('4 sets')
+    expect(exerciseChip('Bench press')).toHaveTextContent('4 sets')
 
     await userEvent.click(screen.getByRole('button', { name: 'Create routine' }))
 
@@ -690,7 +689,7 @@ describe('CreateRoutine', () => {
     await userEvent.type(screen.getByLabelText('Routine name'), 'Easy miles')
     await addExercise(/^Row/, 0, /^Distance$/)
 
-    expect(screen.getByRole('button', { name: 'Exercise settings: Row' })).toHaveTextContent('1 km')
+    expect(exerciseChip('Row')).toHaveTextContent('1 km')
 
     await openExercise('Row')
     await userEvent.click(screen.getByRole('button', { name: 'Longer distance' }))
@@ -716,9 +715,7 @@ describe('CreateRoutine', () => {
     await userEvent.type(screen.getByLabelText('Routine name'), 'Full body')
     await addExercise(/Bench press/)
 
-    expect(
-      screen.getByRole('button', { name: 'Exercise settings: Bench press' }),
-    ).toHaveTextContent('Timed')
+    expect(exerciseChip('Bench press')).toHaveTextContent('Timed')
   })
 
   // The walk-run of the ticket, built as one routine: a warm-up, a block of run
@@ -838,7 +835,7 @@ describe('EditRoutine', () => {
     await userEvent.clear(field)
     await userEvent.type(field, 'Upper body')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Exercise settings: Dips' }))
+    await userEvent.click(exerciseChip('Dips'))
     await userEvent.click(screen.getByRole('button', { name: 'Remove exercise' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 

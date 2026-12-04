@@ -60,12 +60,15 @@ const stepRounds = async (page: Parameters<typeof logIn>[0], by: 'Add' | 'Subtra
 }
 
 // Everything a block or an exercise is set up with lives behind the chip on its
-// row, which names what it opens so one row's can be told from another's.
+// row, which names what it opens, then reads what it shows.
+const chipNamed = (prefix: string) =>
+  new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s`)
+
 const blockChip = (page: Parameters<typeof logIn>[0], title: string) =>
-  page.getByRole('button', { name: `Block settings: ${title}`, exact: true })
+  page.getByRole('button', { name: chipNamed(`Block settings: ${title}`) })
 
 const exerciseChip = (page: Parameters<typeof logIn>[0], name: string) =>
-  page.getByRole('button', { name: `Exercise settings: ${name}`, exact: true })
+  page.getByRole('button', { name: chipNamed(`Exercise settings: ${name}`) })
 
 // A sheet edits as it goes, so "Done" only closes it.
 const closeSheet = async (page: Parameters<typeof logIn>[0]) => {
@@ -961,6 +964,8 @@ test.describe('routine lifecycle', () => {
       // Read off a clock, and a real value from the moment it is picked rather
       // than a placeholder for a length written down somewhere else.
       await expect(exerciseChip(page, lift)).toContainText('1:30 rest')
+      // Each chip's name carries the words it shows, for voice control.
+      await expectAccessible(page)
       await exerciseChip(page, lift).click()
       await stepRest(page, 'Rest between sets', 'Add', 7)
       await expect(restValue(page, 'Rest between sets')).toHaveText('5:00')
