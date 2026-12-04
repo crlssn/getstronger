@@ -5,7 +5,7 @@ import type { ChartData, ChartOptions } from 'chart.js'
 import { create } from '@bufbuild/protobuf'
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { screen } from '@testing-library/react'
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 // Chart.js draws to a canvas jsdom does not implement, so the chart's own job
 // here is the data it hands over, not the pixels it would paint.
@@ -21,7 +21,9 @@ vi.mock('react-chartjs-2', () => ({
   ),
 }))
 
+import { WeightUnit } from '@/proto/api/v1/shared_pb'
 import { WorkoutSchema } from '@/proto/api/v1/workout_service_pb'
+import { usePreferencesStore } from '@/stores/preferences'
 import { renderWithProviders } from '@/ui/testing'
 import { volumeSeries } from '@/utils/dailyVolume'
 import { WorkoutChart } from './WorkoutChart'
@@ -33,6 +35,21 @@ const chart = () => screen.getByRole('img')
 const attribute = (name: string) => JSON.parse(chart().getAttribute(name) ?? 'null') as unknown
 
 describe('WorkoutChart', () => {
+  beforeEach(() => {
+    usePreferencesStore.setState({ weightUnit: WeightUnit.KILOGRAMS })
+  })
+
+  // The bars carry the value pill, so they are handed over already converted.
+  test("plots and reads out the volume in the athlete's unit", () => {
+    usePreferencesStore.setState({ weightUnit: WeightUnit.POUNDS })
+    const { unmount } = renderWithProviders(<WorkoutChart series={volumeSeries(daily(3))} />)
+    expect(attribute('data-values')).toEqual([220.46, 220.46, 220.46])
+    unmount()
+
+    renderWithProviders(<WorkoutChart series={volumeSeries(daily(1))} />)
+    expect(screen.getByText(/220 lbs/)).toBeInTheDocument()
+  })
+
   const daily = (count: number) =>
     Array.from({ length: count }, (_, index) =>
       workout(`2026-08-${String(index + 1).padStart(2, '0')}T08:00:00Z`, 100),

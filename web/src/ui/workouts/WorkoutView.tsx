@@ -12,6 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useConfirmationStore } from '@/stores/confirmation'
 import { selectActivePlan, selectNextRoutine, useDashboardStore } from '@/stores/dashboard'
 import { usePlanStore } from '@/stores/plans'
+import { usePreferencesStore } from '@/stores/preferences'
 import { AppButton } from '@/ui/components/AppButton'
 import { AppChip } from '@/ui/components/AppChip'
 import { AppEmptyInline } from '@/ui/components/AppEmptyInline'
@@ -22,7 +23,7 @@ import { AppPageHeader } from '@/ui/components/AppPageHeader'
 import { AppSkeleton } from '@/ui/components/AppSkeleton'
 import { formatTimestamp } from '@/utils/datetime'
 import { estimatedSessionMinutes } from '@/utils/sessionEstimate'
-import { formatNumber } from '@/utils/numbers'
+import { formatWeightIn } from '@/utils/exerciseMeasurements'
 import { useInfiniteScroll } from '@/utils/useInfiniteScroll'
 import { groupWorkoutsByMonth } from '@/utils/workoutMonths'
 import { workoutSummary } from '@/utils/workoutSummary'
@@ -37,6 +38,7 @@ export const WorkoutView = () => {
   const { t } = useTranslation()
 
   const userId = useAuthStore((state) => state.userId)
+  const weightUnit = usePreferencesStore((state) => state.weightUnit)
   const dashboard = useDashboardStore((state) => state.dashboard)
   const dashboardLoading = useDashboardStore((state) => state.loading)
   const dashboardFailed = useDashboardStore((state) => state.failed)
@@ -129,7 +131,7 @@ export const WorkoutView = () => {
     const parts = [formatTimestamp(workout.finishedAt)]
 
     if (workout.intensity > 0) {
-      parts.push(`${formatNumber(workout.intensity)} ${t('common.kg')}`)
+      parts.push(formatWeightIn(workout.intensity, weightUnit))
     }
     if (setCount > 0) parts.push(t('workout.setsCompact', { count: setCount }))
 
@@ -147,7 +149,7 @@ export const WorkoutView = () => {
       t('workout.workoutsCompact', { count: month.workouts.length }),
     ]
 
-    if (month.volume > 0) parts.push(`${formatNumber(month.volume)} ${t('common.kg')}`)
+    if (month.volume > 0) parts.push(formatWeightIn(month.volume, weightUnit))
 
     return parts.join(' · ')
   }

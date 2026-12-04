@@ -4,6 +4,7 @@ import {
   bestExerciseSet,
   formatDistanceIn,
   formatDurationDisplay,
+  formatWeightIn,
   formatExerciseSet,
   formatMeasurementDuration,
   formatSetPace,
@@ -39,6 +40,14 @@ describe('weightIn', () => {
     expect(weightIn(100)).toEqual({ value: '100', unit: 'kg' })
     expect(weightIn(100, WeightUnit.KILOGRAMS)).toEqual({ value: '100', unit: 'kg' })
     expect(weightIn(106.59, WeightUnit.POUNDS)).toEqual({ value: '235', unit: 'lbs' })
+  })
+})
+
+describe('formatWeightIn', () => {
+  it("writes a kilogram total in the athlete's unit, rounded to the whole", () => {
+    expect(formatWeightIn(4200)).toBe('4,200 kg')
+    expect(formatWeightIn(4200, WeightUnit.KILOGRAMS)).toBe('4,200 kg')
+    expect(formatWeightIn(4200, WeightUnit.POUNDS)).toBe('9,259 lbs')
   })
 })
 

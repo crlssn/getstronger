@@ -24,7 +24,7 @@ import { AppPreferenceRow } from '@/ui/components/AppPreferenceRow'
 import { AppSkeleton } from '@/ui/components/AppSkeleton'
 import { AppSwitch } from '@/ui/components/AppSwitch'
 import { distanceUnitLabel } from '@/utils/distanceUnits'
-import { formatDistanceIn } from '@/utils/exerciseMeasurements'
+import { formatDistanceIn, formatWeightIn } from '@/utils/exerciseMeasurements'
 import { examplePaceSeconds, halfwayPhrase, halfwaySaid, paceWords } from '@/utils/halfwayCue'
 import { handle, initials } from '@/utils/names'
 import { formatNumber } from '@/utils/numbers'
@@ -182,9 +182,7 @@ export const ProfileView = () => {
           {/* Two figures scoped to the same week stand side by side, so each
               names itself rather than both reading "this week". */}
           <article>
-            <strong>
-              {formatNumber(dashboard?.volumeThisWeek ?? 0)} {t('common.kg')}
-            </strong>
+            <strong>{formatWeightIn(dashboard?.volumeThisWeek ?? 0, weightUnit)}</strong>
             <small>{t('profile.volumeThisWeek')}</small>
           </article>
           <article>

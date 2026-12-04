@@ -41,7 +41,13 @@ import { WorkoutRoute } from '@/ui/features/WorkoutRoute'
 import { AppInlineError } from '@/ui/components/AppInlineError'
 import { DropdownButton } from '@/ui/components/DropdownButton'
 import { handle, initials } from '@/utils/names'
-import { distanceIn, formatDistanceIn, formatDurationDisplay } from '@/utils/exerciseMeasurements'
+import {
+  distanceIn,
+  formatDistanceIn,
+  formatDurationDisplay,
+  formatWeightIn,
+  weightIn,
+} from '@/utils/exerciseMeasurements'
 import { formatNumber } from '@/utils/numbers'
 import { usePreferencesStore } from '@/stores/preferences'
 import { groupLetter, groupRole } from '@/utils/routineGroups'
@@ -90,6 +96,7 @@ export const CardWorkout = ({ workout, compact, unseen = false, celebrating = fa
   const [openExercise, setOpenExercise] = useState('0')
   const [postingComment, setPostingComment] = useState(false)
   const preferredDistanceUnit = usePreferencesStore((state) => state.distanceUnit)
+  const preferredWeightUnit = usePreferencesStore((state) => state.weightUnit)
 
   const {
     setCount,
@@ -218,6 +225,7 @@ export const CardWorkout = ({ workout, compact, unseen = false, celebrating = fa
   const distinctSetTime =
     totalSetSeconds > 0 && Math.round(totalSetSeconds / 60) !== durationMinutes
   const distance = distanceIn(totalDistanceKm, preferredDistanceUnit)
+  const volume = weightIn(workout.intensity, preferredWeightUnit)
 
   // The units the session actually trained in, then the session's own numbers.
   // Paired rather than listed: a number is read against the one beside it, and
@@ -225,8 +233,7 @@ export const CardWorkout = ({ workout, compact, unseen = false, celebrating = fa
   const metricGrid = (
     <ul className={styles.metricGrid}>
       {[
-        workout.intensity > 0 &&
-          metric(t('workout.totalVolume'), formatNumber(workout.intensity), t('common.kg')),
+        workout.intensity > 0 && metric(t('workout.totalVolume'), volume.value, volume.unit),
         totalReps > 0 && metric(t('common.reps'), formatNumber(totalReps)),
         totalDistanceKm > 0 && metric(t('common.distance'), distance.value, distance.unit),
         distinctSetTime && metric(t('common.time'), formatDurationDisplay(totalSetSeconds)),
@@ -298,7 +305,7 @@ export const CardWorkout = ({ workout, compact, unseen = false, celebrating = fa
                 over ten are different sessions. */}
             <p className={styles.feedMeta}>
               {[
-                workout.intensity > 0 && `${formatNumber(workout.intensity)} ${t('common.kg')}`,
+                workout.intensity > 0 && formatWeightIn(workout.intensity, preferredWeightUnit),
                 totalDistanceKm > 0 && formatDistanceIn(totalDistanceKm, preferredDistanceUnit),
                 t('home.exerciseCount', { count: workout.exerciseSets.length }),
                 t('workout.setsCompact', { count: setCount }),

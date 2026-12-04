@@ -16,6 +16,7 @@ import {
 import posthog from '@/posthog'
 import { useAuthStore } from '@/stores/auth'
 import { usePageTitleStore } from '@/stores/pageTitle'
+import { usePreferencesStore } from '@/stores/preferences'
 import { AppButton } from '@/ui/components/AppButton'
 import { AppInlineError } from '@/ui/components/AppInlineError'
 import { AppCard } from '@/ui/components/AppCard'
@@ -26,7 +27,7 @@ import { DropdownButton } from '@/ui/components/DropdownButton'
 import { PageNavAction } from '@/ui/components/PageNavAction'
 import { WorkoutChart } from '@/ui/features/WorkoutChart'
 import { totalVolume, volumeSeries } from '@/utils/dailyVolume'
-import { formatNumber } from '@/utils/numbers'
+import { formatWeightIn } from '@/utils/exerciseMeasurements'
 import styles from './UserView.module.css'
 
 /**
@@ -37,6 +38,8 @@ export const UserView = () => {
   const { t } = useTranslation()
   const { id = '' } = useParams()
   const signedInUserId = useAuthStore((state) => state.userId)
+  // Someone else's volume, read in the viewer's own unit.
+  const weightUnit = usePreferencesStore((state) => state.weightUnit)
 
   const [user, setUser] = useState<User>()
   const [failed, setFailed] = useState(false)
@@ -150,9 +153,7 @@ export const UserView = () => {
           <h2>{t('profile.trend')}</h2>
           {/* The number the card exists for, big in the header rather than
               floating in the plot. */}
-          <p className={styles.trendTotal}>
-            {formatNumber(totalVolume(workouts))} {t('common.kg')}
-          </p>
+          <p className={styles.trendTotal}>{formatWeightIn(totalVolume(workouts), weightUnit)}</p>
           <WorkoutChart series={volumeSeries(workouts)} />
         </AppCard>
       )}

@@ -17,7 +17,12 @@ vi.mock('@/http/requests', async (importOriginal) => ({
 }))
 
 import * as requests from '@/http/requests'
-import { ExerciseMetric, RoutineGroupMode, RoutineGroupRole } from '@/proto/api/v1/shared_pb'
+import {
+  ExerciseMetric,
+  RoutineGroupMode,
+  RoutineGroupRole,
+  WeightUnit,
+} from '@/proto/api/v1/shared_pb'
 import {
   DeleteWorkoutResponseSchema,
   LikeWorkoutResponseSchema,
@@ -28,6 +33,7 @@ import {
 import { useToastStore } from '@/stores/toasts'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmationStore } from '@/stores/confirmation'
+import { usePreferencesStore } from '@/stores/preferences'
 import { usePageNavActionStore } from '@/stores/pageNavAction'
 import { renderWithProviders } from '@/ui/testing'
 import { CardWorkout } from './CardWorkout'
@@ -273,6 +279,7 @@ describe('CardWorkout', () => {
     useAuthStore.setState({ userId: ownerId })
     useToastStore.getState().dismiss()
     useConfirmationStore.setState({ confirmation: null, resolver: null })
+    usePreferencesStore.setState({ weightUnit: WeightUnit.KILOGRAMS })
 
     // The full workout portals its menu into the nav bar's action slot.
     const slot = document.createElement('div')
@@ -304,6 +311,13 @@ describe('CardWorkout', () => {
       render(<CardWorkout compact workout={withSets()} />)
 
       expect(screen.getByText(/4,200 kg/)).toHaveTextContent(/2 sets/)
+    })
+
+    test("reads the volume in the athlete's unit", () => {
+      usePreferencesStore.setState({ weightUnit: WeightUnit.POUNDS })
+      render(<CardWorkout compact workout={withSets()} />)
+
+      expect(screen.getByText(/9,259 lbs/)).toHaveTextContent(/2 sets/)
     })
 
     // Twenty sets across three exercises and twenty across ten are different
@@ -467,6 +481,15 @@ describe('CardWorkout', () => {
       const distance = summaryMetric('Distance')
       expect(within(distance!).getByText('5.2')).toBeVisible()
       expect(within(distance!).getByText('km')).toBeVisible()
+    })
+
+    test("states the total volume in the athlete's unit", () => {
+      usePreferencesStore.setState({ weightUnit: WeightUnit.POUNDS })
+      render(<CardWorkout compact={false} workout={withSets()} />)
+
+      const volume = summaryMetric('Total volume')
+      expect(within(volume!).getByText('9,259')).toBeVisible()
+      expect(within(volume!).getByText('lbs')).toBeVisible()
     })
 
     // Both read "20 min" on a session logged straight through, and a reader
