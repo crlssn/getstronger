@@ -403,6 +403,8 @@ export const en = {
     skipConfirmBody: 'No workout will be logged.',
     noSelection: 'No workout selected',
     noSelectionBody: 'Create a routine or activate a plan to choose what comes next.',
+    noSelectionCreate: 'Create a routine',
+    noSelectionChoose: 'Choose a routine',
     historyError: 'Workout history could not be loaded.',
     historyEmpty: 'Your completed workouts will appear here.',
     loadingMoreHistory: 'Loading more workouts…',
@@ -1419,6 +1421,8 @@ export const sv = {
     noSelection: 'Inget pass valt',
     noSelectionBody:
       'Skapa ett pass eller aktivera en plan för att välja vad som står näst på tur.',
+    noSelectionCreate: 'Skapa ett pass',
+    noSelectionChoose: 'Välj ett pass',
     historyError: 'Det gick inte att ladda träningshistoriken.',
     historyEmpty: 'Dina genomförda träningspass visas här.',
     loadingMoreHistory: 'Laddar fler träningspass…',

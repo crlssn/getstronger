@@ -23,6 +23,17 @@ test.describe('seed personas', () => {
     await expect(page.getByLabel('Training summary')).not.toContainText('0workouts')
   })
 
+  // With no routine there is no "another" one to choose, and no plan to land on.
+  test('sends a new account from the Workout tab to create its first routine', async ({ page }) => {
+    await logInAs(page, 'new@getstronger.test', 'password123')
+    await page.goto('/workout')
+    await expect(page.getByRole('heading', { name: 'No workout selected' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Choose another routine/ })).toHaveCount(0)
+
+    await page.getByRole('link', { name: 'Create a routine' }).click()
+    await expect(page).toHaveURL(/\/routines\/create$/)
+  })
+
   // Beta is reseeded on every deploy, so a feature with no seeded example
   // cannot be looked at there. Blocks and plans each need one.
   test('follows a plan and keeps a workout the blocks it was trained in', async ({ page }) => {
