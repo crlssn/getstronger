@@ -135,6 +135,12 @@ export const weightIn = (kilograms: number, unit?: WeightUnit): Measured => {
   }
 }
 
+/** A kilogram total, such as a session's volume, written in the athlete's unit. */
+export const formatWeightIn = (kilograms: number, unit?: WeightUnit) => {
+  const { value, unit: label } = weightIn(kilograms, unit)
+  return `${value} ${label}`
+}
+
 /**
  * A stored kilometre total in the unit the athlete reads in, kept in two parts.
  *

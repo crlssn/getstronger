@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { dateLocale } from '@/i18n'
 import { useDashboardStore } from '@/stores/dashboard'
+import { usePreferencesStore } from '@/stores/preferences'
 import { useProgressStore } from '@/stores/progress'
 import { AppEmptyState } from '@/ui/components/AppEmptyState'
 import { AppEmptyInline } from '@/ui/components/AppEmptyInline'
@@ -23,7 +24,7 @@ import {
   type VolumeGranularity,
   type VolumeRange,
 } from '@/utils/dailyVolume'
-import { formatNumber } from '@/utils/numbers'
+import { formatWeightIn } from '@/utils/exerciseMeasurements'
 import styles from './ProgressView.module.css'
 
 /* Spelled out rather than built from the grain's name: "day" + "lyTotals"
@@ -41,6 +42,7 @@ export const ProgressView = () => {
   const { t } = useTranslation()
 
   const dashboard = useDashboardStore((state) => state.dashboard)
+  const weightUnit = usePreferencesStore((state) => state.weightUnit)
   const workouts = useProgressStore((state) => state.workouts)
   const loaded = useProgressStore((state) => state.loaded)
   const failed = useProgressStore((state) => state.failed)
@@ -109,7 +111,7 @@ export const ProgressView = () => {
                 <h2>{t('progress.trainingVolume')}</h2>
                 <div className={styles.totalRow}>
                   <p className={styles.total} id="training-volume">
-                    {formatNumber(total)} {t('common.kg')}
+                    {formatWeightIn(total, weightUnit)}
                   </p>
                   {change !== 0 && (
                     <span className={cn(styles.change, change > 0 && styles.gain)}>

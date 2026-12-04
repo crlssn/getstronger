@@ -183,6 +183,19 @@ describe('ProfileView', () => {
     expect(stats.getByText('distance this week')).toBeInTheDocument()
   })
 
+  // Distance beside it already read in miles, so one strip spoke two systems.
+  test("reads the week's volume in the athlete's unit", async () => {
+    // The profile fetch writes the account's units into the store.
+    mocked.getCurrentUser.mockResolvedValue(profile({ weightUnit: WeightUnit.POUNDS }))
+    useDashboardStore.setState({
+      dashboard: create(GetDashboardResponseSchema, { volumeThisWeek: 4200 }),
+    })
+    render()
+
+    const stats = within(await screen.findByRole('region', { name: 'Training summary' }))
+    expect(stats.getByText('9,259 lbs')).toBeInTheDocument()
+  })
+
   // The dashboard reports kilometres whatever the set was entered in; the
   // card is one of the places the athlete's own unit is read back.
   test('shows the week’s distance in the unit the athlete reads in', async () => {

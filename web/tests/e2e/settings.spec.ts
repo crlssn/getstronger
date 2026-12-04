@@ -50,6 +50,36 @@ test.describe('settings', () => {
     await expect(page.getByRole('status')).toContainText('Weight unit updated')
   })
 
+  // Volume is summed in kilograms; an athlete reading in pounds gets it back
+  // in pounds, like every other weight (issue #1727).
+  test('reads training volume in the weight unit chosen @mutation', async ({ page }) => {
+    const volume = page.locator('#training-volume')
+    const figure = async () => Number((await volume.innerText()).replace(/[^0-9]/g, ''))
+
+    await page.goto('/progress')
+    await expect(volume).toHaveText(/^[\d,]+ kg$/)
+    const kilograms = await figure()
+
+    await page.goto('/settings/units')
+    const unit = page.getByRole('group', { name: 'Preferred weight unit' })
+    await unit.getByRole('button', { name: 'lbs', exact: true }).click()
+    await expect(page.getByRole('status')).toContainText('Weight unit updated')
+
+    await page.goto('/progress')
+    await expect(volume).toHaveText(/^[\d,]+ lbs$/)
+    expect(Math.abs((await figure()) - kilograms / 0.45359237)).toBeLessThanOrEqual(2)
+
+    await page.goto('/profile')
+    await expect(page.getByRole('region', { name: 'Training summary' })).toContainText(
+      /[\d,]+ lbs\s*volume this week/,
+    )
+
+    // Put the seeded default back for the tests after this one.
+    await page.goto('/settings/units')
+    await unit.getByRole('button', { name: 'kg', exact: true }).click()
+    await expect(page.getByRole('status')).toContainText('Weight unit updated')
+  })
+
   // The one setting that is not on the account: it is kept on the device, so
   // what proves it landed is the app itself changing language, and staying
   // changed after a reload.

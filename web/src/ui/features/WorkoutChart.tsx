@@ -5,10 +5,13 @@ import { BarElement, CategoryScale, Chart as ChartJS, LinearScale, Tooltip } fro
 import { Bar } from 'react-chartjs-2'
 import { useTranslation } from 'react-i18next'
 
+import { WeightUnit } from '@/proto/api/v1/shared_pb'
 import { selectTheme, useLocaleStore } from '@/stores/locale'
+import { usePreferencesStore } from '@/stores/preferences'
 import { borderColor, chartBarColor, inkColor, subtleColor } from '@/ui/chartTokens'
 import { latestValueLabel } from '@/ui/features/latestValueLabel'
-import { formatNumber } from '@/utils/numbers'
+import { formatWeightIn } from '@/utils/exerciseMeasurements'
+import { convertWeight } from '@/utils/weightUnits'
 import { usePrefersReducedMotion } from '@/utils/usePrefersReducedMotion'
 import styles from './WorkoutChart.module.css'
 
@@ -35,6 +38,7 @@ interface Props {
  */
 export const WorkoutChart = ({ series: { granularity, points } }: Props) => {
   const { t } = useTranslation()
+  const weightUnit = usePreferencesStore((state) => state.weightUnit)
 
   const stillness = usePrefersReducedMotion()
   // Subscribed for the re-render alone: the token reads below answer in
@@ -49,7 +53,7 @@ export const WorkoutChart = ({ series: { granularity, points } }: Props) => {
     return (
       <div className={styles.figure}>
         <strong>
-          {formatNumber(latest?.volume ?? 0)} {t('common.kg')}
+          {formatWeightIn(latest?.volume ?? 0, weightUnit)}
           <span aria-hidden="true"> · </span>
           <span className={styles.figureDate}>{latest?.label}</span>
         </strong>
@@ -111,7 +115,8 @@ export const WorkoutChart = ({ series: { granularity, points } }: Props) => {
           index === points.length - 1 ? inkColor() : chartBarColor(),
         ),
         borderRadius: 8,
-        data: points.map((point) => point.volume),
+        // Converted here because the value pill prints whatever the bar holds.
+        data: points.map((point) => convertWeight(point.volume, WeightUnit.KILOGRAMS, weightUnit)),
         label: t('progress.trainingVolume'),
       },
     ],

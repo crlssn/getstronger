@@ -22,7 +22,7 @@ vi.mock('@/native/haptics', () => haptics)
 
 import * as requests from '@/http/requests'
 import { GetDashboardResponseSchema, PlanSchema } from '@/proto/api/v1/routine_service_pb'
-import { ExerciseMetric } from '@/proto/api/v1/shared_pb'
+import { ExerciseMetric, WeightUnit } from '@/proto/api/v1/shared_pb'
 import {
   GetWorkoutResponseSchema,
   ListWorkoutsResponseSchema,
@@ -35,6 +35,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useConfirmationStore } from '@/stores/confirmation'
 import { useDashboardStore } from '@/stores/dashboard'
 import { usePlanStore } from '@/stores/plans'
+import { usePreferencesStore } from '@/stores/preferences'
 import { lowerKeyboard, raiseKeyboard, renderWithProviders } from '@/ui/testing'
 import { EditWorkout } from './EditWorkout'
 import { ViewWorkout } from './ViewWorkout'
@@ -104,6 +105,7 @@ beforeEach(() => {
   useDashboardStore.setState({ dashboard: undefined, loading: false, failed: false })
   useToastStore.getState().dismiss()
   useConfirmationStore.setState({ confirmation: null, resolver: null })
+  usePreferencesStore.setState({ weightUnit: WeightUnit.KILOGRAMS })
   haptics.haptic.mockReset()
 })
 
@@ -681,6 +683,18 @@ describe('WorkoutView', () => {
       expect(
         await screen.findByRole('list', { name: 'August · 2 workouts · 3,000 kg' }),
       ).toBeVisible()
+    })
+
+    test("states each row's and month's volume in the athlete's unit", async () => {
+      usePreferencesStore.setState({ weightUnit: WeightUnit.POUNDS })
+      history([
+        workout({ id: 'w1', finishedAt: '2026-08-28T11:00:00Z', intensity: 1800 }),
+        workout({ id: 'w2', finishedAt: '2026-08-02T11:00:00Z', intensity: 1200 }),
+      ])
+      render()
+
+      const august = await screen.findByRole('list', { name: 'August · 2 workouts · 6,614 lbs' })
+      expect(within(august).getAllByRole('link')[0]).toHaveTextContent('3,968 lbs')
     })
 
     // A month trained entirely on runs has no volume to state, and "0 kg" reads

@@ -16,10 +16,11 @@ vi.mock('react-chartjs-2', () => ({
   ),
 }))
 
-import { ExerciseMetric } from '@/proto/api/v1/shared_pb'
+import { ExerciseMetric, WeightUnit } from '@/proto/api/v1/shared_pb'
 import { GetDashboardResponseSchema } from '@/proto/api/v1/routine_service_pb'
 import { WorkoutSchema } from '@/proto/api/v1/workout_service_pb'
 import { useDashboardStore } from '@/stores/dashboard'
+import { usePreferencesStore } from '@/stores/preferences'
 import { useProgressStore } from '@/stores/progress'
 import { renderWithProviders } from '@/ui/testing'
 import { ProgressView } from './ProgressView'
@@ -63,6 +64,7 @@ describe('ProgressView', () => {
     vi.spyOn(useDashboardStore.getState(), 'load').mockResolvedValue(undefined)
     useProgressStore.setState({ workouts: [], loaded: false, failed: false, range: '4W' })
     useDashboardStore.setState({ dashboard: undefined, failed: false })
+    usePreferencesStore.setState({ weightUnit: WeightUnit.KILOGRAMS })
   })
 
   test('waits before showing a card it has no data for', () => {
@@ -105,6 +107,15 @@ describe('ProgressView', () => {
     await userEvent.click(period('3M'))
     expect(screen.getByText('7,000 kg')).toBeInTheDocument()
     expect(chartTotal()).toBe(7000)
+  })
+
+  test("totals and plots the volume in the athlete's unit", async () => {
+    usePreferencesStore.setState({ weightUnit: WeightUnit.POUNDS })
+    seed([workout(1, 1000), workout(9, 1000), workout(17, 1000)])
+    renderWithProviders(<ProgressView />)
+
+    await waitFor(() => expect(screen.getByText('6,614 lbs')).toBeInTheDocument())
+    expect(chartTotal()).toBeCloseTo(6614, 0)
   })
 
   // Two sessions in four weeks used to be two daily bars side by side, so the

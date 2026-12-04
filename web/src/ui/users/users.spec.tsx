@@ -22,7 +22,7 @@ vi.mock('react-chartjs-2', () => ({ Bar: () => <div role="img" aria-label="trend
 
 import * as requests from '@/http/requests'
 import { GetPersonalBestsResponseSchema } from '@/proto/api/v1/exercise_service_pb'
-import { ExerciseMetric } from '@/proto/api/v1/shared_pb'
+import { ExerciseMetric, WeightUnit } from '@/proto/api/v1/shared_pb'
 import {
   FollowUserResponseSchema,
   GetUserResponseSchema,
@@ -34,6 +34,7 @@ import { ListWorkoutsResponseSchema } from '@/proto/api/v1/workout_service_pb'
 import { useAuthStore } from '@/stores/auth'
 import { usePageNavActionStore } from '@/stores/pageNavAction'
 import { usePageTitleStore } from '@/stores/pageTitle'
+import { usePreferencesStore } from '@/stores/preferences'
 import { renderWithProviders } from '@/ui/testing'
 import { UserFollowees } from './UserFollowees'
 import { UserFollowers } from './UserFollowers'
@@ -59,9 +60,10 @@ const profile = (followed = false, id = them) =>
     user: { id, name: 'Alex Morgan', username: 'alex', followed },
   })
 
-const workout = (id: string, finishedAt: string) => ({
+const workout = (id: string, finishedAt: string, intensity = 0) => ({
   id,
   name: `Workout ${id}`,
+  intensity,
   finishedAt: timestampFromDate(new Date(finishedAt)),
   user: { id: them, username: 'alex' },
 })
@@ -92,6 +94,7 @@ beforeEach(() => {
   mocked.listFollowees.mockResolvedValue(create(ListFolloweesResponseSchema, {}))
   mocked.getPersonalBests.mockResolvedValue(create(GetPersonalBestsResponseSchema, {}))
   useAuthStore.setState({ userId: me })
+  usePreferencesStore.setState({ weightUnit: WeightUnit.KILOGRAMS })
 
   const slot = document.createElement('div')
   document.body.append(slot)
@@ -217,6 +220,19 @@ describe('UserView', () => {
 
       await screen.findByRole('navigation', { name: 'Profile sections' })
       expect(screen.queryByRole('img', { name: 'trend' })).not.toBeInTheDocument()
+    })
+
+    // Someone else's volume is still read in the viewer's own unit.
+    test("totals the volume in the viewer's unit", async () => {
+      usePreferencesStore.setState({ weightUnit: WeightUnit.POUNDS })
+      mocked.listWorkouts.mockResolvedValue(
+        workoutsPage([workout('w1', '2026-08-14T08:00:00Z', 4200)]),
+      )
+      render()
+
+      await screen.findByRole('heading', { name: 'Trend' })
+      // The card's total, and the figure that stands in for a one-day chart.
+      expect(screen.getAllByText('9,259 lbs')).toHaveLength(2)
     })
 
     test('draws the chart once three days have a shape', async () => {
