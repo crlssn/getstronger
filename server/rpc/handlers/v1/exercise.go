@@ -317,14 +317,6 @@ func (h *exerciseHandler) GetPreviousWorkoutSets(ctx context.Context, req *conne
 
 	sets, err := h.repo.GetPreviousWorkoutSets(ctx, xcontext.MustExtractUserID(ctx), exerciseIDs)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return &connect.Response[apiv1.GetPreviousWorkoutSetsResponse]{
-				Msg: &apiv1.GetPreviousWorkoutSetsResponse{
-					ExerciseSets: nil,
-				},
-			}, nil
-		}
-
 		log.Error("Get previous workout sets", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}

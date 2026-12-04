@@ -1877,6 +1877,19 @@ func (s *repoSuite) TestGetPreviousWorkoutSets() {
 	}
 }
 
+// An exercise with no history answers with no sets and no error, which is what
+// the first session of it reads. Not sql.ErrNoRows: an empty row set scans to
+// an empty slice, and a lookup by the ids of nothing matches nothing — so a
+// caller needs no not-found branch.
+func (s *repoSuite) TestGetPreviousWorkoutSetsWithoutHistory() {
+	user := s.factory.NewUser()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+
+	sets, err := s.repo.GetPreviousWorkoutSets(context.Background(), user.ID, []uuid.UUID{exercise.ID})
+	s.Require().NoError(err)
+	s.Require().Empty(sets)
+}
+
 func (s *repoSuite) TestDeleteWorkout() {
 	type expected struct {
 		err error
