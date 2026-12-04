@@ -524,17 +524,19 @@ func (s *repoSuite) TestCompareEmailAndPassword() {
 func (s *repoSuite) TestCompareEmailAndPasswordHidesUnregisteredEmails() {
 	hashed := repo.MustHashPassword("actual_password")
 
-	comparison := time.Hour
+	// Both halves are timed in the same loop: measured apart, a contended
+	// baseline against a quiet lookup reads as though the lookup skipped work.
+	comparison, unregistered := time.Hour, time.Hour
 	for range 3 {
 		start := time.Now()
 		_ = bcrypt.CompareHashAndPassword(hashed, []byte("wrong_password"))
 		comparison = min(comparison, time.Since(start))
-	}
 
-	start := time.Now()
-	err := s.repo.CompareEmailAndPassword(context.Background(), gofakeit.Email(), "wrong_password")
-	unregistered := time.Since(start)
-	s.Require().ErrorIs(err, sql.ErrNoRows)
+		start = time.Now()
+		err := s.repo.CompareEmailAndPassword(context.Background(), gofakeit.Email(), "wrong_password")
+		unregistered = min(unregistered, time.Since(start))
+		s.Require().ErrorIs(err, sql.ErrNoRows)
+	}
 
 	// Half a comparison sits far above the sub-millisecond lookup an early
 	// return takes and far below the work this path should be doing.
@@ -2049,32 +2051,6 @@ func (s *repoSuite) TestDeleteWorkoutLike() {
 
 	// Taking back a rep that is not there changes nothing.
 	s.Require().NoError(s.repo.DeleteWorkoutLike(ctx, params))
-}
-
-func (s *repoSuite) TestWorkoutReadsLoadLikes() {
-	ctx := context.Background()
-
-	workout := s.factory.NewWorkout()
-	liker := s.factory.NewUser()
-	s.factory.NewWorkoutLike(
-		factory.WorkoutLikeWorkoutID(workout.ID),
-		factory.WorkoutLikeUserID(liker.ID),
-	)
-
-	read, err := s.repo.GetWorkout(ctx, repo.GetWorkoutWithID(workout.ID), repo.GetWorkoutLoadLikes())
-	s.Require().NoError(err)
-	s.Require().Len(read.Likes, 1)
-	s.Require().True(read.LikedBy(liker.ID))
-
-	listed, err := s.repo.ListWorkouts(
-		ctx,
-		repo.ListWorkoutsWithIDs([]uuid.UUID{workout.ID}),
-		repo.ListWorkoutsLoadLikes(),
-	)
-	s.Require().NoError(err)
-	s.Require().Len(listed, 1)
-	s.Require().True(listed[0].LikedBy(liker.ID))
-	s.Require().False(listed[0].LikedBy(workout.UserID))
 }
 
 func (s *repoSuite) TestDeleteUser() {

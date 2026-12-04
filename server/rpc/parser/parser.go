@@ -299,10 +299,10 @@ func WorkoutBlocks(
 
 // WorkoutLikes states how many athletes have repped the workout and whether
 // the one reading it is among them.
-func WorkoutLikes(workout *training.Workout, viewerID uuid.UUID) WorkoutOpt {
+func WorkoutLikes(likes training.WorkoutLikes) WorkoutOpt {
 	return func(w *apiv1.Workout) {
-		w.LikeCount = safe.Int32FromInt(len(workout.Likes))
-		w.LikedByViewer = workout.LikedBy(viewerID)
+		w.LikeCount = safe.Int32FromInt(likes.Count)
+		w.LikedByViewer = likes.ByViewer
 	}
 }
 
@@ -346,12 +346,14 @@ func Workout(workout *training.Workout, opts ...WorkoutOpt) *apiv1.Workout {
 	return w
 }
 
-// WorkoutSlice renders a list of workouts for one athlete: viewerID is who is
-// reading them, which is what makes each workout's rep theirs or not.
-func WorkoutSlice(workouts []*training.Workout, personalBests []*training.Set, viewerID uuid.UUID) []*apiv1.Workout {
+// WorkoutSlice renders a list of workouts for one athlete: likes holds each
+// workout's reps as the reader sees them, counted by the store.
+func WorkoutSlice(
+	workouts []*training.Workout, personalBests []*training.Set, likes map[uuid.UUID]training.WorkoutLikes,
+) []*apiv1.Workout {
 	workoutSlice := make([]*apiv1.Workout, 0, len(workouts))
 	for _, workout := range workouts {
-		workoutOpts := []WorkoutOpt{WorkoutLikes(workout, viewerID)}
+		workoutOpts := []WorkoutOpt{WorkoutLikes(likes[workout.ID])}
 		if workout.Sets != nil {
 			workoutOpts = append(
 				workoutOpts,
@@ -678,9 +680,11 @@ func NotificationSlice(
 	return nSlice
 }
 
-func FeedItemSlice(workouts []*training.Workout, personalBests []*training.Set, viewerID uuid.UUID) []*apiv1.FeedItem {
+func FeedItemSlice(
+	workouts []*training.Workout, personalBests []*training.Set, likes map[uuid.UUID]training.WorkoutLikes,
+) []*apiv1.FeedItem {
 	items := make([]*apiv1.FeedItem, 0, len(workouts))
-	for i, workout := range WorkoutSlice(workouts, personalBests, viewerID) {
+	for i, workout := range WorkoutSlice(workouts, personalBests, likes) {
 		items = append(items, &apiv1.FeedItem{
 			Type: &apiv1.FeedItem_Workout{
 				Workout: workout,

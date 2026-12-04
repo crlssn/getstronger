@@ -26,6 +26,9 @@ type dashboardSources interface {
 	GetActivePlan(ctx context.Context, userID uuid.UUID) (*training.Plan, error)
 	GetPersonalBests(ctx context.Context, userIDs ...uuid.UUID) ([]*training.Set, error)
 	CountWorkouts(ctx context.Context, userID uuid.UUID) (int64, error)
+	ListWorkoutLikes(
+		ctx context.Context, viewerID uuid.UUID, workoutIDs ...uuid.UUID,
+	) (map[uuid.UUID]training.WorkoutLikes, error)
 }
 
 const (
@@ -74,7 +77,6 @@ func (d *dashboard) GetDashboard(ctx context.Context, req *connect.Request[apiv1
 		ctx,
 		repo.ListWorkoutsLoadSets(),
 		repo.ListWorkoutsLoadUser(),
-		repo.ListWorkoutsLoadLikes(),
 		repo.ListWorkoutsWithLimit(dashboardListLimit),
 		repo.ListWorkoutsWithUserIDs(userID),
 		repo.ListWorkoutsWithPageToken(nil),
@@ -99,6 +101,13 @@ func (d *dashboard) GetDashboard(ctx context.Context, req *connect.Request[apiv1
 	}
 	thisWeek := training.WeekOf(time.Now().UTC()).Summarise(workouts)
 
+	recent := recentOf(workouts)
+	likes, err := d.sources.ListWorkoutLikes(ctx, userID, workoutIDs(recent)...)
+	if err != nil {
+		log.Error("List workout likes for dashboard", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInternal, nil)
+	}
+
 	log.Info("Dashboard returned")
 	return connect.NewResponse(&apiv1.GetDashboardResponse{
 		NextRoutine:      nextRoutineOf(nextRoutine),
@@ -106,7 +115,7 @@ func (d *dashboard) GetDashboard(ctx context.Context, req *connect.Request[apiv1
 		WorkoutsThisWeek: thisWeek.Workouts,
 		VolumeThisWeek:   thisWeek.Volume.Float64(),
 		PersonalBests:    parser.ExerciseSetSlice(personalBests),
-		RecentWorkouts:   parser.WorkoutSlice(recentOf(workouts), personalBests, userID),
+		RecentWorkouts:   parser.WorkoutSlice(recent, personalBests, likes),
 		ActivePlan:       parser.Plan(activePlan),
 		WorkoutCount:     safe.Int32FromInt64(workoutCount),
 		DistanceThisWeek: thisWeek.Distance.Float64(),

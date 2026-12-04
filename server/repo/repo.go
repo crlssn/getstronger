@@ -973,6 +973,49 @@ func (r *Repo) ListWorkouts(ctx context.Context, opts ...ListWorkoutsOpt) ([]*tr
 	return workoutsFromRows(workouts), nil
 }
 
+// ListWorkoutLikes counts each workout's reps and reports whether the viewer
+// is among those who gave them, keyed by workout. A workout nobody has repped
+// is absent, which reads as the zero count.
+//
+// The API promises a count and a flag, so they are aggregated in the database:
+// loading the rows to measure them carried every rep of every listed workout
+// back to produce two small facts.
+func (r *Repo) ListWorkoutLikes(
+	ctx context.Context, viewerID uuid.UUID, workoutIDs ...uuid.UUID,
+) (map[uuid.UUID]training.WorkoutLikes, error) {
+	likes := make(map[uuid.UUID]training.WorkoutLikes, len(workoutIDs))
+	if len(workoutIDs) == 0 {
+		return likes, nil
+	}
+
+	rows, err := r.sqlExec().QueryContext(ctx, `
+SELECT workout_id, count(*), bool_or(user_id = $2)
+FROM public.workout_likes
+WHERE workout_id = ANY($1)
+GROUP BY workout_id`, pq.Array(workoutIDs), viewerID)
+	if err != nil {
+		return nil, fmt.Errorf("workout likes query: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var workoutID uuid.UUID
+		var reps training.WorkoutLikes
+		if err = rows.Scan(&workoutID, &reps.Count, &reps.ByViewer); err != nil {
+			return nil, fmt.Errorf("workout like scan: %w", err)
+		}
+		likes[workoutID] = reps
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("workout likes iterate: %w", err)
+	}
+	if err = rows.Close(); err != nil {
+		return nil, fmt.Errorf("workout likes close: %w", err)
+	}
+
+	return likes, nil
+}
+
 // CountWorkouts is every workout the user has ever logged. Callers that show a
 // lifetime figure want this rather than the length of a listed page.
 func (r *Repo) CountWorkouts(ctx context.Context, userID uuid.UUID) (int64, error) {
@@ -1006,14 +1049,6 @@ func ListWorkoutsLoadComments() ListWorkoutsOpt {
 	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
 		return []bob.Mod[*dialect.SelectQuery]{
 			models.SelectThenLoad.Workout.WorkoutComments(),
-		}, nil
-	}
-}
-
-func ListWorkoutsLoadLikes() ListWorkoutsOpt {
-	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
-		return []bob.Mod[*dialect.SelectQuery]{
-			models.SelectThenLoad.Workout.WorkoutLikes(),
 		}, nil
 	}
 }
@@ -1199,12 +1234,6 @@ func GetWorkoutLoadUser() GetWorkoutOpt {
 func GetWorkoutLoadComments() GetWorkoutOpt {
 	return func() bob.Mod[*dialect.SelectQuery] {
 		return models.SelectThenLoad.Workout.WorkoutComments(models.Preload.WorkoutComment.User())
-	}
-}
-
-func GetWorkoutLoadLikes() GetWorkoutOpt {
-	return func() bob.Mod[*dialect.SelectQuery] {
-		return models.SelectThenLoad.Workout.WorkoutLikes()
 	}
 }
 
