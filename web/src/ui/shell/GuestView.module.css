@@ -11,8 +11,12 @@
   @apply bg-canvas;
 }
 
+/* Chrome, not content: the only brand and the only way back to /login, so it
+   stays put like the signed-in shell's bars. */
 .guestHeader {
-  @apply border-b border-border bg-surface;
+  @apply sticky z-30 border-b border-border bg-surface;
+  /* Below the status-bar scrim in the native WebView; zero in browsers. */
+  top: env(safe-area-inset-top);
 }
 
 .guestBrand {
@@ -51,4 +55,9 @@
 
 .guestMain {
   @apply mx-auto w-full max-w-lg px-6 py-10 sm:px-8 sm:py-14;
+}
+
+/* Focus reveal must land below the pinned header, not behind it. */
+.guestMain :is(input, select, textarea) {
+  scroll-margin-top: calc(env(safe-area-inset-top) + 7rem);
 }
