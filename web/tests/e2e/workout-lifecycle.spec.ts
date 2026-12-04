@@ -533,6 +533,60 @@ test.describe('quick workout lifecycle', () => {
     await expect(sets.getByRole('cell', { name: /Set [23], PR/ })).toHaveCount(0)
   })
 
+  // A run is better for being faster, which the ranking behind the record read
+  // the other way round: paired with a distance, a longer time ranked higher,
+  // so the slowest lap held the record and a quicker one over ground already
+  // covered could never take it.
+  test('gives a run’s record to the fastest lap of the distance @mutation', async ({ page }) => {
+    // An exercise of its own, measured by distance and time, so nothing seeded
+    // holds its record first.
+    const exercise = uniqueName('E2E Track repeats')
+    await page.goto('/exercises/create')
+    await page.locator('form input[type="text"]').first().fill(exercise)
+    await page
+      .getByRole('group', { name: 'Common measurement combinations' })
+      .getByRole('button', { name: 'Distance', exact: true })
+      .click()
+    await page.getByRole('button', { name: 'Create exercise' }).click()
+    await expect(page).toHaveURL(/\/exercises$/)
+
+    // Two laps of the same kilometre, the second twice as quick. Bare digits
+    // fill the time field in from the right, so "2000" reads as 20:00.
+    await page.goto('/workouts/quick')
+    await addExerciseNamed(page, exercise)
+    for (const [number, entered, shown] of [
+      [1, '2000', '20:00'],
+      [2, '1000', '10:00'],
+    ] as const) {
+      await page
+        .getByRole('textbox', { name: `${exercise} set ${number} distance`, exact: true })
+        .fill('1')
+      const time = page.getByRole('textbox', {
+        name: `${exercise} set ${number} time`,
+        exact: true,
+      })
+      await time.fill(entered)
+      await time.blur()
+      await expect(time).toHaveValue(shown)
+    }
+    await page.getByRole('button', { name: 'Complete exercise' }).click()
+    await finishAndSave(page)
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+
+    // The record is the quick lap, not the slow one it followed.
+    const laps = page.getByRole('table', { name: `${exercise} sets` })
+    await expect(laps.getByRole('cell', { name: 'Set 2, PR' })).toBeVisible()
+    await expect(laps.getByRole('cell', { name: 'Set 1, PR' })).toHaveCount(0)
+
+    // And the records list names it at the pace it was run.
+    await page.goto('/progress')
+    const record = sectionWithHeading(page, 'Personal records')
+      .getByRole('link')
+      .filter({ hasText: exercise })
+    await expect(record).toContainText('10:00 min/km')
+    await expect(record).not.toContainText('20:00 min/km')
+  })
+
   // An Android System WebView that never updated is stuck on Chrome 90, two
   // versions short of crypto.randomUUID. The draft mints its idempotency key
   // the moment the screen opens, so the missing method used to throw before
