@@ -593,11 +593,32 @@ describe('WorkoutView', () => {
     await waitFor(() => expect(skip).toHaveBeenCalledWith('plan-1'))
   })
 
-  test('sends the reader to plans when nothing is queued', async () => {
+  // There is no first routine to choose another from, nor a plan to land on.
+  test('offers to create a routine when the athlete has none', async () => {
     useDashboardStore.setState({ dashboard: create(GetDashboardResponseSchema, {}) })
     render()
 
     expect(await screen.findByText('No workout selected')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create a routine' })).toHaveAttribute(
+      'href',
+      '/routines/create',
+    )
+    expect(screen.queryByRole('link', { name: /Choose another routine/ })).not.toBeInTheDocument()
+  })
+
+  test('offers the routines when some exist but none is queued', async () => {
+    useDashboardStore.setState({
+      dashboard: create(GetDashboardResponseSchema, {
+        routines: [{ id: 'push', name: 'Push day' }],
+      }),
+    })
+    render()
+
+    expect(await screen.findByText('No workout selected')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Choose a routine' })).toHaveAttribute(
+      'href',
+      '/routines',
+    )
   })
 
   // "No workout selected" is a claim about the account, and a dashboard that

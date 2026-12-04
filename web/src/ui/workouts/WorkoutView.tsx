@@ -203,9 +203,21 @@ export const WorkoutView = () => {
         <section className={styles.emptyCard}>
           <h2>{t('workout.noSelection')}</h2>
           <p>{t('workout.noSelectionBody')}</p>
-          <AppButton type="link" colour="primary" width="auto" className="mt-4" to="/plans">
-            {t('home.chooseRoutine')}
-          </AppButton>
+          {dashboard?.routines.length ? (
+            <AppButton type="link" colour="primary" width="auto" className="mt-4" to="/routines">
+              {t('workout.noSelectionChoose')}
+            </AppButton>
+          ) : (
+            <AppButton
+              type="link"
+              colour="primary"
+              width="auto"
+              className="mt-4"
+              to="/routines/create"
+            >
+              {t('workout.noSelectionCreate')}
+            </AppButton>
+          )}
         </section>
       )}
 
