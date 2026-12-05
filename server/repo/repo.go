@@ -149,7 +149,14 @@ func nullIfEmpty(v string) omitnull.Val[string] {
 	return omitnull.From(v)
 }
 
+// CreateAuth hashes the password before it checks the address, so a registered
+// address costs signup the same time a new one does.
 func (r *Repo) CreateAuth(ctx context.Context, email, password string) (*account.Auth, error) {
+	bcryptPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, fmt.Errorf("bcrypt password generation: %w", err)
+	}
+
 	address := account.NormalizeEmailAddress(email)
 	exists, err := models.Auths.Query(
 		models.SelectWhere.Auths.Email.EQ(address),
@@ -159,11 +166,6 @@ func (r *Repo) CreateAuth(ctx context.Context, email, password string) (*account
 	}
 	if exists {
 		return nil, account.ErrEmailAlreadyRegistered
-	}
-
-	bcryptPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return nil, fmt.Errorf("bcrypt password generation: %w", err)
 	}
 
 	auth, err := models.Auths.Insert(&models.AuthSetter{
