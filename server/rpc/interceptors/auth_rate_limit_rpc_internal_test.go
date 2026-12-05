@@ -33,6 +33,7 @@ import (
 	handlers "github.com/crlssn/getstronger/server/rpc/handlers/v1"
 	"github.com/crlssn/getstronger/server/testing/container"
 	"github.com/crlssn/getstronger/server/testing/factory"
+	"github.com/crlssn/getstronger/server/xcontext"
 )
 
 func TestAuthRateLimitRPC(t *testing.T) {
@@ -44,7 +45,8 @@ func TestAuthRateLimitRPC(t *testing.T) {
 	known := f.NewAuth(factory.AuthEmail("known@example.test"), factory.AuthEmailVerified())
 	f.NewUser(factory.UserAuthID(known.ID))
 	other := f.NewAuth(factory.AuthEmail("other@example.test"), factory.AuthEmailVerified())
-	f.NewUser(factory.UserAuthID(other.ID))
+	otherUser := f.NewUser(factory.UserAuthID(other.ID))
+	neighbour := f.NewUser(factory.UserAuthID(f.NewAuth(factory.AuthEmailVerified()).ID))
 	policy := &config.AuthRateLimit{SourceAttempts: 120, SourceWindow: time.Minute, AccountAttempts: 2, AccountWindow: time.Minute}
 	first := authLimitServer(t, c.DB, policy, "192.0.2.1:1234")
 	second := authLimitServer(t, c.DB, policy, "192.0.2.2:5678")
@@ -119,6 +121,28 @@ func TestAuthRateLimitRPC(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("account deletion spends a per-account budget whatever the source", func(t *testing.T) {
+		_, err := c.DB.ExecContext(ctx, "DELETE FROM auth_rate_limits")
+		require.NoError(t, err)
+		issuer := jwt.NewIssuer([]byte("test-key"), []byte("refresh-key"))
+		deleteAccount := func(client apiv1connect.AuthServiceClient, userID uuid.UUID, password string) error {
+			req := connect.NewRequest(&apiv1.DeleteAccountRequest{Password: password})
+			req.Header().Set("Authorization", "Bearer "+issuer.MustCreateToken(userID, jwt.TokenTypeAccess))
+			_, err := client.DeleteAccount(ctx, req)
+			if err != nil {
+				return fmt.Errorf("test delete account: %w", err)
+			}
+			return nil
+		}
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(deleteAccount(clients[0], otherUser.ID, "wrong")))
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(deleteAccount(clients[1], otherUser.ID, "wrong")))
+		require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(deleteAccount(clients[0], otherUser.ID, "password")), "the right guess comes too late")
+		var users int
+		require.NoError(t, c.DB.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE id = $1", otherUser.ID).Scan(&users))
+		require.Equal(t, 1, users, "a refused deletion deletes nothing")
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(deleteAccount(clients[0], neighbour.ID, "wrong")), "another account keeps its own budget")
+	})
 }
 
 func authLimitServer(t *testing.T, db *sql.DB, policy *config.AuthRateLimit, peer string) *httptest.Server {
@@ -169,29 +193,42 @@ func TestAuthRateLimitFailureAndAuthenticatedBypass(t *testing.T) {
 		t.Run(tc.code.String(), func(t *testing.T) {
 			store := &failingAuthAttempts{err: tc.err}
 			limit := &authRateLimit{log: zap.NewNop(), store: store, policy: &config.AuthRateLimit{SourceAttempts: 1, SourceWindow: time.Minute}, key: []byte("test")}
-			methods := apiv1.File_api_v1_auth_service_proto.Services().ByName("AuthService").Methods()
+			auth := apiv1.File_api_v1_auth_service_proto.Services().ByName("AuthService").Methods()
+			users := apiv1.File_api_v1_user_service_proto.Services().ByName("UserService").Methods()
+			ctx := xcontext.WithUserID(t.Context(), uuid.Must(uuid.NewV4()))
 			var reached int
-			next := func(context.Context, *connect.Request[apiv1.LoginRequest]) (*connect.Response[apiv1.LoginResponse], error) {
-				reached++
-				return connect.NewResponse(&apiv1.LoginResponse{}), nil
+			options := func(method protoreflect.MethodDescriptor) []connect.HandlerOption {
+				return []connect.HandlerOption{connect.WithSchema(method), connect.WithInterceptors(limit)}
 			}
-			for _, name := range []string{"Login", "DeleteAccount"} {
-				schema := methods.ByName(protoreflect.Name(name))
-				handler := connect.NewUnaryHandler("/api.v1.AuthService/"+name, next, connect.WithSchema(schema), connect.WithInterceptors(limit))
+			handlers := map[string]http.Handler{
+				"/api.v1.AuthService/Login": connect.NewUnaryHandler("/api.v1.AuthService/Login", func(context.Context, *connect.Request[apiv1.LoginRequest]) (*connect.Response[apiv1.LoginResponse], error) {
+					reached++
+					return connect.NewResponse(&apiv1.LoginResponse{}), nil
+				}, options(auth.ByName("Login"))...),
+				"/api.v1.AuthService/DeleteAccount": connect.NewUnaryHandler("/api.v1.AuthService/DeleteAccount", func(context.Context, *connect.Request[apiv1.DeleteAccountRequest]) (*connect.Response[apiv1.DeleteAccountResponse], error) {
+					reached++
+					return connect.NewResponse(&apiv1.DeleteAccountResponse{}), nil
+				}, options(auth.ByName("DeleteAccount"))...),
+				"/api.v1.UserService/GetUser": connect.NewUnaryHandler("/api.v1.UserService/GetUser", func(context.Context, *connect.Request[apiv1.GetUserRequest]) (*connect.Response[apiv1.GetUserResponse], error) {
+					reached++
+					return connect.NewResponse(&apiv1.GetUserResponse{}), nil
+				}, options(users.ByName("GetUser"))...),
+			}
+			for _, procedure := range []string{"/api.v1.AuthService/Login", "/api.v1.AuthService/DeleteAccount", "/api.v1.UserService/GetUser"} {
 				recorder := httptest.NewRecorder()
-				request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api.v1.AuthService/"+name, strings.NewReader("{}"))
+				request := httptest.NewRequestWithContext(ctx, http.MethodPost, procedure, strings.NewReader("{}"))
 				request.Header.Set("Content-Type", "application/json")
-				handler.ServeHTTP(recorder, request)
-				if name == "Login" {
+				handlers[procedure].ServeHTTP(recorder, request)
+				if strings.HasSuffix(procedure, "/GetUser") {
+					require.Equal(t, http.StatusOK, recorder.Code)
+					require.Equal(t, 1, reached)
+				} else {
 					require.Contains(t, recorder.Body.String(), tc.code.String())
 					require.NotContains(t, recorder.Body.String(), "private detail")
 					require.Zero(t, reached)
-				} else {
-					require.Equal(t, http.StatusOK, recorder.Code)
-					require.Equal(t, 1, reached)
 				}
 			}
-			require.Equal(t, 1, store.calls, "authenticated procedures never touch the limiter store")
+			require.Equal(t, 2, store.calls, "only the password-checking procedures touch the limiter store")
 		})
 	}
 }
