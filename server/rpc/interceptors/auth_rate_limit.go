@@ -21,6 +21,7 @@ import (
 	"github.com/crlssn/getstronger/server/account"
 	"github.com/crlssn/getstronger/server/config"
 	apiv1 "github.com/crlssn/getstronger/server/gen/proto/api/v1"
+	"github.com/crlssn/getstronger/server/xcontext"
 )
 
 type authAttempts interface {
@@ -42,6 +43,13 @@ func newAuthRateLimit(log *zap.Logger, store authAttempts, c *config.Config, pol
 func (a *authRateLimit) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		if requiresAuth(a.log, req.Spec()) {
+			// Deletion re-checks the password, so it is a guessing oracle like Login.
+			if _, ok := req.Any().(*apiv1.DeleteAccountRequest); ok {
+				subject := "delete-account:" + xcontext.MustExtractUserID(ctx).String()
+				if err := a.consume(ctx, subject, a.policy.AccountAttempts, a.policy.AccountWindow); err != nil {
+					return nil, err
+				}
+			}
 			return next(ctx, req)
 		}
 		if err := a.source(ctx, req.Peer().Addr, req.Header()); err != nil {
