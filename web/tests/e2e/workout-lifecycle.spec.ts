@@ -901,9 +901,11 @@ test.describe('planned workouts and history', () => {
     await expect(upNext).toHaveAttribute('href', /\?plan_id=/)
     await upNext.click()
 
+    // count() does not wait, and each routine row's menu on /routines is also a
+    // button[aria-expanded]: count only once the session's open station is up.
+    const exercise = await openExerciseName(page)
     const stations = stationHeaders(page)
     const stationCount = await stations.count()
-    const exercise = await openExerciseName(page)
     await logFirstSet(page, exercise, '30', '6')
     await page.getByRole('button', { name: 'Complete exercise' }).click()
 
