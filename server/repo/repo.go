@@ -1539,11 +1539,17 @@ func userSearchRank(name, username any, query string) bob.Expression {
 	)
 }
 
+// escapeLike makes a search query match itself literally under LIKE's default
+// backslash escape, so % and _ cannot widen the search.
+func escapeLike(query string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query)
+}
+
 // ListUsersWithNameMatching matches the query against both the name and the
 // username, closest name matches first. Both stored values are lowercase.
 func ListUsersWithNameMatching(query string) ListUsersOpt {
 	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
-		pattern := psql.Arg(fmt.Sprintf("%%%s%%", strings.ToLower(query)))
+		pattern := psql.Arg("%" + escapeLike(strings.ToLower(query)) + "%")
 		return []bob.Mod[*dialect.SelectQuery]{
 			sm.Where(models.Users.Columns.FullNameSearch.Like(pattern).Or(
 				models.Users.Columns.Username.Like(pattern),
