@@ -727,6 +727,25 @@ func (s *repoSuite) TestListUsersWithNameMatching() {
 	s.Require().Equal(user.ID, byUsername[0].ID)
 }
 
+func (s *repoSuite) TestListUsersWithNameMatchingTakesWildcardsLiterally() {
+	literal := s.factory.NewUser(factory.UserName("Wild Card"), factory.UserUsername("wild_card"))
+	s.factory.NewUser(factory.UserName("Wild Xard"), factory.UserUsername("wildxcard"))
+	s.factory.NewUser(factory.UserName("Percent Sign"), factory.UserUsername("percentsign"))
+
+	everyone, err := s.repo.ListUsers(context.Background(), repo.ListUsersWithNameMatching("%%%"))
+	s.Require().NoError(err)
+	s.Require().Empty(everyone)
+
+	underscore, err := s.repo.ListUsers(context.Background(), repo.ListUsersWithNameMatching("d_c"))
+	s.Require().NoError(err)
+	s.Require().Len(underscore, 1)
+	s.Require().Equal(literal.ID, underscore[0].ID)
+
+	backslash, err := s.repo.ListUsers(context.Background(), repo.ListUsersWithNameMatching(`d\_c`))
+	s.Require().NoError(err)
+	s.Require().Empty(backslash)
+}
+
 func (s *repoSuite) TestUpdateUser() {
 	type expected struct {
 		err        error
