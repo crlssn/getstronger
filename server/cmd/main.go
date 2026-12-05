@@ -41,13 +41,13 @@ func loadEnvironment() error {
 func options() []fx.Option {
 	return []fx.Option{
 		db.Module(),
+		email.Module(),
 		jwt.Module(),
 		logger.Module(),
 		pubsub.Module(),
 		server.Module(),
 		fx.Provide(
 			repo.New,
-			email.New,
 			trace.New,
 			config.New,
 			cookies.New,

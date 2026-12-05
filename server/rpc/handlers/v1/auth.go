@@ -91,9 +91,9 @@ func (h *authHandler) Signup(ctx context.Context, req *connect.Request[apiv1.Sig
 }
 
 // createAccount opens an account for an already validated signup and sends it
-// a verification link, in one transaction: a signup nobody can be told about
-// leaves no account behind. An address that already has one is not an error,
-// so that the endpoint cannot be used to discover who is registered.
+// a verification link. An address that already has one is not an error, so that
+// the endpoint cannot be used to discover who is registered; the link leaves
+// after the reply for the same reason (email.Detached).
 func (h *authHandler) createAccount(ctx context.Context, msg *apiv1.SignupRequest) error {
 	log := xcontext.MustExtractLogger(ctx)
 

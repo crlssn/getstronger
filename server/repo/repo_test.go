@@ -241,6 +241,29 @@ func (s *repoSuite) TestCreateAuth() {
 	}
 }
 
+// A registered address must still cost a bcrypt hash, or signup's response time
+// tells anyone with a stopwatch which addresses have an account. The bar is set
+// as in TestCompareEmailAndPasswordHidesUnregisteredEmails.
+func (s *repoSuite) TestCreateAuthHidesRegisteredEmails() {
+	hashing := time.Hour
+	for range 3 {
+		start := time.Now()
+		_, err := bcrypt.GenerateFromPassword([]byte("password"), bcrypt.DefaultCost)
+		s.Require().NoError(err)
+		hashing = min(hashing, time.Since(start))
+	}
+
+	address := gofakeit.Email()
+	s.factory.NewAuth(factory.AuthEmail(address))
+
+	start := time.Now()
+	_, err := s.repo.CreateAuth(context.Background(), address, "password")
+	registered := time.Since(start)
+	s.Require().ErrorIs(err, account.ErrEmailAlreadyRegistered)
+
+	s.Require().Greater(registered, hashing/2)
+}
+
 // The application folds addresses on the way in, so a case-variant duplicate
 // can only arrive by racing the existence check. The index is what refuses it.
 func (s *repoSuite) TestAuthEmailIsUniqueCaseInsensitively() {
