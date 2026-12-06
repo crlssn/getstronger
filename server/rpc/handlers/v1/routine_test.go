@@ -131,6 +131,77 @@ func (s *routineSuite) TestUpdateRoutineRejectsAnExerciseTheAthleteDoesNotOwn() 
 	s.Require().Equal(connect.CodeInvalidArgument, connect.CodeOf(err))
 }
 
+// Create and update hold a routine to one rule: every exercise it names is the
+// athlete's own and still in use. Anything else is the client's mistake.
+func (s *routineSuite) TestCreateAndUpdateRoutineRejectExercisesItMayNotHold() {
+	user := s.factory.NewUser()
+	own := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	deleted := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	s.Require().NoError(repo.New(s.container.DB).SoftDeleteExercise(context.Background(), repo.SoftDeleteExerciseParams{
+		UserID:     user.ID,
+		ExerciseID: deleted.ID,
+	}))
+
+	created, err := s.handler.CreateRoutine(s.context(user), connect.NewRequest(&apiv1.CreateRoutineRequest{
+		Name:        "Push",
+		ExerciseIds: []string{own.ID.String()},
+	}))
+	s.Require().NoError(err)
+
+	cases := map[string]string{
+		"another athlete's exercise": s.factory.NewExercise(factory.ExerciseUserID(s.factory.NewUser().ID)).ID.String(),
+		"an unknown exercise":        uuid.Must(uuid.NewV4()).String(),
+		"a deleted exercise":         deleted.ID.String(),
+	}
+	for name, exerciseID := range cases {
+		s.Run(name, func() {
+			core, logs := observer.New(zap.DebugLevel)
+			ctx := xcontext.WithLogger(xcontext.WithUserID(context.Background(), user.ID), zap.New(core))
+
+			_, err := s.handler.CreateRoutine(ctx, connect.NewRequest(&apiv1.CreateRoutineRequest{
+				Name:        "Push",
+				ExerciseIds: []string{own.ID.String(), exerciseID},
+			}))
+			s.Require().Equal(connect.CodeInvalidArgument, connect.CodeOf(err))
+
+			_, err = s.handler.UpdateRoutine(ctx, connect.NewRequest(&apiv1.UpdateRoutineRequest{
+				Routine: &apiv1.Routine{
+					Id:        created.Msg.GetId(),
+					Name:      "Push",
+					Exercises: []*apiv1.Exercise{{Id: own.ID.String()}, {Id: exerciseID}},
+				},
+			}))
+			s.Require().Equal(connect.CodeInvalidArgument, connect.CodeOf(err))
+
+			s.Require().Empty(logs.FilterLevelExact(zap.ErrorLevel).All())
+		})
+	}
+}
+
+// A client that sends groups need not repeat their exercises in the flat list,
+// on create as on update.
+func (s *routineSuite) TestCreateRoutineHoldsAnExerciseNamedOnlyInAGroup() {
+	user := s.factory.NewUser()
+	ctx := s.context(user)
+	listed := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	grouped := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+
+	created, err := s.handler.CreateRoutine(ctx, connect.NewRequest(&apiv1.CreateRoutineRequest{
+		Name:        "Push",
+		ExerciseIds: []string{listed.ID.String()},
+		Groups: []*apiv1.RoutineGroup{{
+			Mode:      apiv1.RoutineGroupMode_ROUTINE_GROUP_MODE_STRAIGHT,
+			Exercises: groupExercises(listed.ID.String(), grouped.ID.String()),
+		}},
+	}))
+	s.Require().NoError(err)
+
+	s.Require().Equal(
+		[]string{listed.ID.String(), grouped.ID.String()},
+		routineExerciseIDs(s.getRoutine(ctx, created.Msg.GetId())),
+	)
+}
+
 func (s *routineSuite) TestUpdateExerciseOrderAcceptsOnlyARearrangement() {
 	ctx, user := s.athlete()
 	first := s.factory.NewExercise(factory.ExerciseUserID(user.ID))

@@ -642,26 +642,14 @@ type CreateRoutineParams struct {
 	Groups []training.RoutineGroupDraft
 }
 
-var (
-	ErrRoutineExerciseBelongsToAnotherUser = fmt.Errorf("exercise does not belong to user")
-	ErrRoutineExerciseDeleted              = fmt.Errorf("exercise is deleted")
-)
-
+// CreateRoutine stores a routine holding the exercises p names, which the caller
+// has already resolved against what the athlete may use.
 func (r *Repo) CreateRoutine(ctx context.Context, p CreateRoutineParams) (*training.Routine, error) {
 	exercises, err := models.Exercises.Query(
 		models.SelectWhere.Exercises.ID.In(p.ExerciseIDs...),
 	).All(ctx, r.bobExec())
 	if err != nil {
 		return nil, fmt.Errorf("exercises fetch: %w", err)
-	}
-
-	for _, exercise := range exercises {
-		if exercise.UserID != p.UserID {
-			return nil, ErrRoutineExerciseBelongsToAnotherUser
-		}
-		if !exercise.DeletedAt.IsNull() {
-			return nil, ErrRoutineExerciseDeleted
-		}
 	}
 
 	var routine *models.Routine
