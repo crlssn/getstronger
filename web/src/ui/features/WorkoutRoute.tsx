@@ -1,11 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePreferencesStore } from '@/stores/preferences'
-import { DistanceUnit } from '@/proto/api/v1/shared_pb'
 import { AppChip } from '@/ui/components/AppChip'
 import { AppStat } from '@/ui/components/AppStat'
-import { distanceUnitLabel } from '@/utils/distanceUnits'
-import { paceIn } from '@/utils/exerciseMeasurements'
+import { distanceIn, paceIn } from '@/utils/exerciseMeasurements'
 import { fitRoute, routeIntervals } from '@/utils/routeShape'
 import {
   isIntervalRecording,
@@ -18,9 +16,6 @@ import { elapsedLabel } from '@/utils/workoutSession'
 import { mapSupported } from '@/utils/mapSupport'
 import { RouteMap, type RouteLine } from './RouteMap'
 import styles from './WorkoutRoute.module.css'
-
-const metersPerKilometer = 1000
-const metersPerMile = 1609.344
 
 // The square the route is drawn into when there is no map behind it.
 const frame = 300
@@ -80,10 +75,8 @@ export const WorkoutRoute = ({ recording }: { recording: Recording }) => {
     const { x, y } = fit(point)
     return `${x},${y}`
   }
-  const measured = (meters: number) => ({
-    value: (meters / (unit === DistanceUnit.MILES ? metersPerMile : metersPerKilometer)).toFixed(2),
-    unit: distanceUnitLabel(unit),
-  })
+  // The live recorder reads the same distances through distanceIn, so the card does too.
+  const measured = (meters: number) => distanceIn(meters / 1000, unit)
   const label = (meters: number) => {
     const { value, unit: suffix } = measured(meters)
     return `${value} ${suffix}`

@@ -1,5 +1,6 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { DistanceUnit } from '@/proto/api/v1/shared_pb'
 import { usePreferencesStore } from '@/stores/preferences'
 import { renderWithProviders } from '@/ui/testing'
@@ -86,10 +87,59 @@ describe('WorkoutRoute', () => {
     expect(within(active!).getByText('0:12')).toBeVisible()
 
     const distance = screen.getByText('Recorded distance').closest('div')
-    expect(within(distance!).getByText('km')).toBeVisible()
+    // Under a kilometre, so it reads in metres.
+    expect(within(distance!).getByText('m')).toBeVisible()
 
     // A gym circuit covers no ground worth a pace.
     expect(screen.queryByText('Average pace')).not.toBeInTheDocument()
+  })
+
+  // A run due east at 5 m/s, one fix a second, so its distance is the seconds times five.
+  const run = (seconds: number): Recording => ({
+    ...recording(),
+    endedAt: seconds * 1000,
+    startedAt: 0,
+    phases: [
+      {
+        exerciseId: 'run',
+        stationKey: 'run',
+        name: 'run',
+        round: 1,
+        durationSeconds: seconds,
+        instruction: 'run',
+      },
+    ],
+    points: Array.from({ length: seconds + 1 }, (_, index) => ({
+      timestamp: index * 1000,
+      latitude: 51,
+      longitude: (index * 5) / (111_320 * Math.cos((51 * Math.PI) / 180)),
+      accuracy: 3,
+    })),
+  })
+
+  const recordedDistance = () => screen.getByText('Recorded distance').closest('div')
+
+  // The live recorder reads the same session through distanceIn, so the card
+  // must not say "0.74 km" for what the screen before it called metres.
+  it('reads a session under a kilometre in metres, as the recorder does', () => {
+    renderWithProviders(<WorkoutRoute recording={run(150)} />)
+
+    expect(recordedDistance()).toHaveTextContent(/^Recorded distance\d{3}m$/)
+  })
+
+  it('writes the distance in the reader\'s locale', async () => {
+    await act(async () => {
+      await i18n.changeLanguage('sv')
+    })
+    try {
+      renderWithProviders(<WorkoutRoute recording={run(300)} />)
+
+      expect(screen.getByText('Uppmätt distans').closest('div')).toHaveTextContent(/1,\d+km$/)
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en')
+      })
+    }
   })
 
   // The tiles are somebody else's, and the licence asks to be told so beside
@@ -113,7 +163,7 @@ describe('WorkoutRoute', () => {
     renderWithProviders(<WorkoutRoute recording={{ ...recording(), points: [] }} />)
 
     expect(screen.getByText('No reliable route was recorded.')).toBeVisible()
-    expect(screen.getByText('Recorded distance').closest('div')).toHaveTextContent('0.00mi')
+    expect(screen.getByText('Recorded distance').closest('div')).toHaveTextContent(/distance0mi$/)
     expect(screen.getByRole('status')).toHaveTextContent('Tracking is incomplete')
   })
 
