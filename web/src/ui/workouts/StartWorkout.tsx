@@ -55,16 +55,13 @@ import {
   WorkoutService,
   type WorkoutGroup,
 } from '@/proto/api/v1/workout_service_pb'
-import { useActivityStore } from '@/stores/activity'
 import { useToastStore } from '@/stores/toasts'
+import { workoutHistoryChanged } from '@/stores/workoutHistory'
 import { useAuthStore } from '@/stores/auth'
 import { useConnectionStore } from '@/stores/connection'
-import { useDashboardStore } from '@/stores/dashboard'
 import { useMutationQueueStore } from '@/stores/mutationQueue'
 import { usePageTitleStore } from '@/stores/pageTitle'
 import { usePreferencesStore } from '@/stores/preferences'
-import { useProgressStore } from '@/stores/progress'
-import { useStreakStore } from '@/stores/streak'
 import {
   quickWorkoutRoutineID,
   hasLoggedSet,
@@ -1023,10 +1020,7 @@ export const StartWorkout = () => {
     }
 
     useWorkoutStore.getState().removeWorkout(routineID)
-    void useDashboardStore.getState().load()
-    useStreakStore.getState().reset()
-    useActivityStore.getState().reset()
-    useProgressStore.getState().reset()
+    workoutHistoryChanged()
   }
 
   // Finishing must not depend on the network: the request is queued for

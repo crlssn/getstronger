@@ -21,6 +21,7 @@ import {
 } from '@/http/requests'
 import { RoutineGroupMode } from '@/proto/api/v1/shared_pb'
 import { useToastStore } from '@/stores/toasts'
+import { workoutHistoryChanged } from '@/stores/workoutHistory'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmationStore } from '@/stores/confirmation'
 import { AppChip } from '@/ui/components/AppChip'
@@ -140,6 +141,7 @@ export const CardWorkout = ({ workout, compact, unseen = false, celebrating = fa
       return
     }
 
+    workoutHistoryChanged()
     useToastStore.getState().success(t('workout.card.deleted'))
 
     setDeleted(true)
