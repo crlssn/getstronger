@@ -97,7 +97,7 @@ export const useActivityStore = create<ActivityState>()((set, get) => {
     loaded: false,
     failed: false,
 
-    // Cached for the session; reset after saving a workout.
+    // Cached for the session; reset by workoutHistoryChanged.
     load: async () => {
       if (get().loaded && !get().failed) return
       await refreshOnce()

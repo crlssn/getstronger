@@ -72,6 +72,7 @@ import { useMutationQueueStore } from '@/stores/mutationQueue'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useConfirmationStore } from '@/stores/confirmation'
 import { useWorkoutStore } from '@/stores/workout'
+import { cacheWorkoutHistory, workoutHistoryCached } from '@/stores/workoutHistory.testing'
 import { renderWithProviders } from '@/ui/testing'
 import { StartWorkout } from './StartWorkout'
 
@@ -381,6 +382,20 @@ describe('StartWorkout', () => {
 
       expect(await screen.findByText('saved workout')).toBeInTheDocument()
       expect(liveWorkout.endWorkoutActivity).toHaveBeenLastCalledWith(routineID)
+    })
+
+    test('drops the streak, activity and progress the saved workout belongs in', async () => {
+      const user = userEvent.setup()
+      cacheWorkoutHistory()
+      await renderWorkout()
+      await completeBothExercises(user)
+
+      await user.click(screen.getByRole('button', { name: 'Finish workout' }))
+      await user.click(screen.getByRole('button', { name: 'Finish and save' }))
+
+      expect(await screen.findByText('saved workout')).toBeInTheDocument()
+      expect(workoutHistoryCached()).toBe(false)
+      expect(useDashboardStore.getState().load).toHaveBeenCalled()
     })
 
     test('ends it when the workout is discarded', async () => {
