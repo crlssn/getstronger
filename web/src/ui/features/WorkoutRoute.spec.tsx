@@ -127,7 +127,7 @@ describe('WorkoutRoute', () => {
     expect(recordedDistance()).toHaveTextContent(/^Recorded distance\d{3}m$/)
   })
 
-  it('writes the distance in the reader\'s locale', async () => {
+  it("writes the distance in the reader's locale", async () => {
     await act(async () => {
       await i18n.changeLanguage('sv')
     })

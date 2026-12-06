@@ -146,7 +146,7 @@ test.describe('a session with no set length', () => {
     await expect(route.getByRole('list').nth(1).getByRole('listitem')).toHaveCount(1)
     // Six strides of 5.7 m, the vague one bridged: 34 m, not the 23 m left
     // when the fixes either side of it are dropped.
-    await expect(route.getByText(/^0\.03\s*km$/).first()).toBeVisible()
+    await expect(route.getByText(/^3\d\s*m$/).first()).toBeVisible()
 
     // And it reaches the feed the way every other workout does.
     await page.goto('/home')
