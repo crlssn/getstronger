@@ -729,17 +729,23 @@ func (s *repoSuite) TestListUsersWithNameMatching() {
 
 func (s *repoSuite) TestListUsersWithNameMatchingTakesWildcardsLiterally() {
 	literal := s.factory.NewUser(factory.UserName("Wild Card"), factory.UserUsername("wild_card"))
-	s.factory.NewUser(factory.UserName("Wild Xard"), factory.UserUsername("wildxcard"))
+	widened := s.factory.NewUser(factory.UserName("Wild Xard"), factory.UserUsername("wildxcard"))
 	s.factory.NewUser(factory.UserName("Percent Sign"), factory.UserUsername("percentsign"))
 
 	everyone, err := s.repo.ListUsers(context.Background(), repo.ListUsersWithNameMatching("%%%"))
 	s.Require().NoError(err)
 	s.Require().Empty(everyone)
 
+	// Faker usernames such as fred_campbell also hold a literal d_c, so only
+	// this test's users are asserted on.
 	underscore, err := s.repo.ListUsers(context.Background(), repo.ListUsersWithNameMatching("d_c"))
 	s.Require().NoError(err)
-	s.Require().Len(underscore, 1)
-	s.Require().Equal(literal.ID, underscore[0].ID)
+	ids := make([]uuid.UUID, 0, len(underscore))
+	for _, user := range underscore {
+		ids = append(ids, user.ID)
+	}
+	s.Require().Contains(ids, literal.ID)
+	s.Require().NotContains(ids, widened.ID)
 
 	backslash, err := s.repo.ListUsers(context.Background(), repo.ListUsersWithNameMatching(`d\_c`))
 	s.Require().NoError(err)
