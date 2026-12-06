@@ -2,6 +2,7 @@ package v1_test
 
 import (
 	"context"
+	"database/sql"
 	"log"
 	"testing"
 
@@ -200,6 +201,21 @@ func (s *routineSuite) TestCreateRoutineHoldsAnExerciseNamedOnlyInAGroup() {
 		[]string{listed.ID.String(), grouped.ID.String()},
 		routineExerciseIDs(s.getRoutine(ctx, created.Msg.GetId())),
 	)
+}
+
+// A store that cannot list the exercises is a fault on create, not a refusal
+// of what the athlete asked for.
+func (s *routineSuite) TestCreateRoutineFailsWhenItsExercisesCannotBeListed() {
+	db, err := sql.Open("pgx", "postgres://unreachable")
+	s.Require().NoError(err)
+	s.Require().NoError(db.Close())
+
+	ctx, _ := s.athlete()
+	_, err = handlers.NewRoutineHandler(repo.New(db)).CreateRoutine(ctx, connect.NewRequest(&apiv1.CreateRoutineRequest{
+		Name:        "Push",
+		ExerciseIds: []string{uuid.Must(uuid.NewV4()).String()},
+	}))
+	s.Require().Equal(connect.CodeInternal, connect.CodeOf(err))
 }
 
 func (s *routineSuite) TestUpdateExerciseOrderAcceptsOnlyARearrangement() {

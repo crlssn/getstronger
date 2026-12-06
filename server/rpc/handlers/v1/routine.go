@@ -29,12 +29,12 @@ func (h *routineLibrary) CreateRoutine(ctx context.Context, req *connect.Request
 	log := xcontext.MustExtractLogger(ctx)
 	userID := xcontext.MustExtractUserID(ctx)
 
-	exerciseIDs, err := requestedRoutineExerciseIDs(req.Msg.GetGroups(), req.Msg.GetExerciseIds())
+	groups, err := routineGroupDrafts(req.Msg.GetGroups())
 	if err != nil {
 		return nil, err
 	}
 
-	groups, err := routineGroupDrafts(req.Msg.GetGroups())
+	exerciseIDs, err := requestedRoutineExerciseIDs(groups, req.Msg.GetExerciseIds())
 	if err != nil {
 		return nil, err
 	}
@@ -186,12 +186,12 @@ func routineUpdateFrom(routine *apiv1.Routine) (routineUpdate, error) {
 		flat = append(flat, exercise.GetId())
 	}
 
-	exerciseIDs, err := requestedRoutineExerciseIDs(routine.GetGroups(), flat)
+	groups, err := routineGroupDrafts(routine.GetGroups())
 	if err != nil {
 		return routineUpdate{}, err
 	}
 
-	groups, err := routineGroupDrafts(routine.GetGroups())
+	exerciseIDs, err := requestedRoutineExerciseIDs(groups, flat)
 	if err != nil {
 		return routineUpdate{}, err
 	}
@@ -247,33 +247,28 @@ func (h *routineLibrary) updatedRoutine(
 // requestedRoutineExerciseIDs is every exercise a request names, in the order
 // the routine will be trained in. A client that sends groups need not repeat
 // them in the flat list, and one that sends no groups keeps working as before.
-func requestedRoutineExerciseIDs(groups []*apiv1.RoutineGroup, flat []string) ([]uuid.UUID, error) {
+func requestedRoutineExerciseIDs(groups []training.RoutineGroupDraft, flat []string) ([]uuid.UUID, error) {
 	ids := make([]uuid.UUID, 0, len(flat))
 	seen := make(map[uuid.UUID]struct{}, len(flat))
-	add := func(raw string) error {
-		id, err := parser.UUID(raw)
-		if err != nil {
-			return connect.NewError(connect.CodeInvalidArgument, nil)
-		}
+	add := func(id uuid.UUID) {
 		if _, ok := seen[id]; !ok {
 			seen[id] = struct{}{}
 			ids = append(ids, id)
 		}
-		return nil
 	}
 
 	for _, group := range groups {
-		for _, entry := range group.GetExercises() {
-			if err := add(entry.GetExercise().GetId()); err != nil {
-				return nil, err
-			}
+		for _, entry := range group.Exercises {
+			add(entry.ExerciseID)
 		}
 	}
 
 	for _, raw := range flat {
-		if err := add(raw); err != nil {
-			return nil, err
+		id, err := parser.UUID(raw)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 		}
+		add(id)
 	}
 
 	return ids, nil
