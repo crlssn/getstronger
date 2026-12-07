@@ -426,7 +426,8 @@ test.describe('exercise library', () => {
         .filter({ has: page.getByRole('heading', { name: 'Logged sets' }) })
         .getByRole('link')
       await expect(loggedSets).toHaveCount(reps.length)
-      await expect(loggedSets).toHaveText(reps.map((count) => new RegExp(`×\\s*${count}\\b`)))
+      // The rep count runs straight into "Just now", so no \b follows it.
+      await expect(loggedSets).toHaveText(reps.map((count) => new RegExp(`×\\s*${count}(?!\\d)`)))
     } finally {
       await deleteExercise(page, exerciseName)
     }
