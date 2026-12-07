@@ -5,7 +5,7 @@ import type { RouteObject } from 'react-router-dom'
 import { createBrowserRouter, redirect, ScrollRestoration } from 'react-router-dom'
 
 import { App } from '@/App'
-import { applyPageTitle, fileTitle, onNavigate, redirectForRoute } from '@/router/guards'
+import { applyPageTitle, fileTitle, redirectForRoute } from '@/router/guards'
 import { routes } from '@/router/routes'
 import { screens } from '@/router/screens'
 
@@ -25,7 +25,6 @@ export const buildRouteObjects = (
     const to = redirectForRoute(route.access)
     if (to) throw redirect(to)
 
-    onNavigate()
     applyPageTitle(route.titleKey)
     return null
   }

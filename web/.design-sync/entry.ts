@@ -4,7 +4,6 @@
 // ui/components is invisible to the sync until it is listed here. The
 // catalogue in ui/components/README.md is the list to check it against.
 
-export * from '@/ui/components/ActionButton'
 export * from '@/ui/components/AppButton'
 export * from '@/ui/components/AppCard'
 export * from '@/ui/components/AppCarousel'

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
-import { useActionButton } from '@/stores/actionButton'
 import { useAuthStore } from '@/stores/auth'
 import { usePageTitleStore } from '@/stores/pageTitle'
 import {
@@ -11,7 +10,6 @@ import {
   homePath,
   isSignedIn,
   loginPath,
-  onNavigate,
   redirectFor,
   redirectForRoute,
 } from './guards'
@@ -62,20 +60,6 @@ describe('isSignedIn', () => {
     useAuthStore.setState({ userId: 'user-1', accessToken: 'token' })
 
     expect(redirectForRoute('auth')).toBeUndefined()
-  })
-})
-
-describe('onNavigate', () => {
-  beforeEach(() => {
-    useActionButton.setState({ action: vi.fn(), icon: () => null })
-  })
-
-  // The action button belongs to a view of a screen, so even moving between a
-  // parent's children has to drop it.
-  test('clears the action button', () => {
-    onNavigate()
-
-    expect(useActionButton.getState().icon).toBeUndefined()
   })
 })
 

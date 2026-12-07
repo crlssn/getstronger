@@ -2,7 +2,6 @@ import type { RouteAccess } from '@/router/routes'
 import type { RouterState } from 'react-router-dom'
 
 import { historyIndex } from '@/router/navigation'
-import { useActionButton } from '@/stores/actionButton'
 import { useAuthStore } from '@/stores/auth'
 import { usePageTitleStore } from '@/stores/pageTitle'
 
@@ -34,16 +33,6 @@ export const redirectFor = (access: RouteAccess, signedIn: boolean): string | un
 export const isSignedIn = () => useAuthStore.getState().accessToken !== ''
 
 export const redirectForRoute = (access: RouteAccess) => redirectFor(access, isSignedIn())
-
-/**
- * The bookkeeping every navigation does.
- *
- * The action button belongs to a view of a screen, so it resets on every
- * navigation, including between a parent route's children.
- */
-export const onNavigate = () => {
-  useActionButton.getState().reset()
-}
 
 /**
  * Sets the header title for a route.

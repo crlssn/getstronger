@@ -3,7 +3,6 @@
 import type { AppRoute } from '@/router/routes'
 import type { ScreenLoader } from '@/router/screens'
 
-import { PlusIcon } from '@heroicons/react/24/outline'
 import { render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, test } from 'vitest'
@@ -11,7 +10,6 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { buildRouteObjects } from '@/router/router'
 import { routes } from '@/router/routes'
 import { screens } from '@/router/screens'
-import { useActionButton } from '@/stores/actionButton'
 import { useAuthStore } from '@/stores/auth'
 import { usePageTitleStore } from '@/stores/pageTitle'
 
@@ -65,7 +63,6 @@ describe('buildRouteObjects', () => {
   beforeEach(() => {
     useAuthStore.setState({ userId: '', accessToken: '' })
     usePageTitleStore.getState().setPageTitle('')
-    useActionButton.getState().reset()
   })
 
   test('renders a route the visitor may see', async () => {
@@ -118,18 +115,6 @@ describe('buildRouteObjects', () => {
 
     expect(await screen.findByText('frame')).toBeInTheDocument()
     expect(screen.getByText('their followers')).toBeInTheDocument()
-  })
-
-  test('clears the action button on every navigation', async () => {
-    signIn()
-    const router = renderAt('/users/user-1')
-    await screen.findByText('their workouts')
-
-    useActionButton.getState().set({ action: () => undefined, icon: PlusIcon })
-    await router.navigate('/users/user-1/followers')
-    await screen.findByText('their followers')
-
-    expect(useActionButton.getState().icon).toBeUndefined()
   })
 })
 

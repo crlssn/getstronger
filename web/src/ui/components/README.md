@@ -109,12 +109,6 @@ same glance, and `label` says both the value now and that a tap changes it.
 a quiet surface while it is not. Reach for `<AppSegmented>` wherever there is
 room to show every choice at once.
 
-### `<ActionButton>`
-
-The single action a screen may put in the header beside its title, driven by
-the `actionButton` store. Screens reach it through the store rather than by
-rendering it.
-
 ### `<AppOptionalAction>`
 
 One quiet affordance for every optional addition — "add a note", "add a tag",
