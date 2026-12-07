@@ -2,15 +2,12 @@
 
 import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 
 import { i18n } from '@/i18n'
-import { useActionButton } from '@/stores/actionButton'
 import { usePageTitleStore } from '@/stores/pageTitle'
 import { renderWithProviders } from '@/ui/testing'
 import { AppNavTop } from './AppNavTop'
-
-const Icon = () => null
 
 describe('AppNavTop', () => {
   beforeEach(() => {
@@ -20,7 +17,6 @@ describe('AppNavTop', () => {
       idx: 0,
       titles: {},
     })
-    useActionButton.setState({ action: () => {}, icon: undefined })
     window.history.replaceState({ idx: 0 }, '', '/')
   })
 
@@ -89,29 +85,6 @@ describe('AppNavTop', () => {
   })
 
   describe('the page action', () => {
-    test('is absent until a screen supplies one', () => {
-      renderWithProviders(<AppNavTop />, { route: '/exercises/1' })
-
-      expect(screen.queryByRole('button', { name: 'Page action' })).not.toBeInTheDocument()
-    })
-
-    test('appears once a screen supplies one', () => {
-      useActionButton.setState({ action: vi.fn(), icon: Icon })
-      renderWithProviders(<AppNavTop />, { route: '/exercises/1' })
-
-      expect(screen.getByRole('button', { name: 'Page action' })).toBeInTheDocument()
-    })
-
-    test('runs what the screen supplied', async () => {
-      const action = vi.fn()
-      useActionButton.setState({ action, icon: Icon })
-      renderWithProviders(<AppNavTop />, { route: '/exercises/1' })
-
-      await userEvent.click(screen.getByRole('button', { name: 'Page action' }))
-
-      expect(action).toHaveBeenCalledOnce()
-    })
-
     // Screens portal their own action into this node.
     test('leaves a slot for a screen to portal into', () => {
       renderWithProviders(<AppNavTop />, { route: '/exercises/1' })

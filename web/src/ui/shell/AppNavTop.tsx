@@ -4,10 +4,8 @@ import { useLocation } from 'react-router-dom'
 
 import { historyIndex } from '@/router/navigation'
 import { tabRootFor } from '@/router/tabs'
-import { selectActionButtonActive, useActionButton } from '@/stores/actionButton'
 import { holdPageNavAction } from '@/stores/pageNavAction'
 import { selectPreviousTitle, usePageTitleStore } from '@/stores/pageTitle'
-import { ActionButton } from '@/ui/components/ActionButton'
 import { AppButton } from '@/ui/components/AppButton'
 import { useLeave } from '@/utils/useLeave'
 import styles from './AppNavTop.module.css'
@@ -30,9 +28,6 @@ export const AppNavTop = () => {
   const pageTitle = usePageTitleStore((state) => state.pageTitle)
   const pageTitleKey = usePageTitleStore((state) => state.pageTitleKey)
   const previous = usePageTitleStore(selectPreviousTitle)
-  const action = useActionButton((state) => state.action)
-  const icon = useActionButton((state) => state.icon)
-  const actionActive = useActionButton(selectActionButtonActive)
 
   const parentTab = tabRootFor(pathname)
 
@@ -70,9 +65,7 @@ export const AppNavTop = () => {
       <div className={styles.titleRow}>
         <h1>{title}</h1>
         {/* Screens can portal their own action (a dropdown, say) into here. */}
-        <div id="page-nav-action" className={styles.pageAction} ref={holdPageNavAction}>
-          {actionActive && icon && <ActionButton action={action} icon={icon} />}
-        </div>
+        <div id="page-nav-action" className={styles.pageAction} ref={holdPageNavAction} />
       </div>
     </header>
   )
