@@ -393,8 +393,9 @@ func (r *Repo) UpdateUser(ctx context.Context, userID uuid.UUID, opts ...UpdateU
 //
 // The owned rows go with the auth row through ON DELETE CASCADE, so the only
 // thing to sweep by hand is what other people's rows say about the account:
-// notifications naming it as their actor, which the notification list would
-// silently skip while the unread badge kept counting them.
+// notifications naming it as their actor or one of its workouts, which the
+// notification list would silently skip while the unread badge kept counting
+// them.
 func (r *Repo) DeleteUser(ctx context.Context, userID uuid.UUID) error {
 	return r.NewTx(ctx, func(tx *Repo) error {
 		user, err := models.Users.Query(
@@ -408,6 +409,14 @@ func (r *Repo) DeleteUser(ctx context.Context, userID uuid.UUID) error {
 			dm.Where(psql.Raw("payload ->> 'actorId' = ?", userID)),
 		).Exec(ctx, tx.bobExec()); err != nil {
 			return fmt.Errorf("actor notifications delete: %w", err)
+		}
+
+		if _, err = models.Notifications.Delete(
+			dm.Where(psql.Raw(
+				"payload ->> 'workoutId' IN (SELECT id::text FROM public.workouts WHERE user_id = ?)", userID,
+			)),
+		).Exec(ctx, tx.bobExec()); err != nil {
+			return fmt.Errorf("workout notifications delete: %w", err)
 		}
 
 		if _, err = models.Auths.Delete(

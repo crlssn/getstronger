@@ -2127,6 +2127,15 @@ func (s *repoSuite) TestDeleteUser() {
 		factory.NotificationUserID(other.ID),
 		factory.NotificationPayload(notification.Payload{ActorID: user.ID}),
 	)
+	// A third party's comment on the account's workout notifies earlier
+	// commenters with that party as actor: the workout is all that ties it here.
+	aboutWorkout := s.factory.NewNotification(
+		factory.NotificationUserID(other.ID),
+		factory.NotificationPayload(notification.Payload{
+			ActorID:   s.factory.NewUser().ID,
+			WorkoutID: workout.ID,
+		}),
+	)
 	unrelated := s.factory.NewNotification(factory.NotificationUserID(other.ID))
 
 	s.Require().NoError(s.repo.DeleteUser(ctx, user.ID))
@@ -2167,6 +2176,9 @@ func (s *repoSuite) TestDeleteUser() {
 		}},
 		{"notification about the user", func() (bool, error) {
 			return models.Notifications.Query(models.SelectWhere.Notifications.ID.EQ(aboutUser.ID)).Exists(ctx, db)
+		}},
+		{"notification about the user's workout", func() (bool, error) {
+			return models.Notifications.Query(models.SelectWhere.Notifications.ID.EQ(aboutWorkout.ID)).Exists(ctx, db)
 		}},
 		{"follow", func() (bool, error) {
 			return models.Followers.Query(models.SelectWhere.Followers.FollowerID.EQ(user.ID)).Exists(ctx, db)
