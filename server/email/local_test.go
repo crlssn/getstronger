@@ -60,6 +60,43 @@ func TestLocalSendPasswordResetUsesTheConfiguredPort(t *testing.T) {
 	require.Contains(t, delivered.await(t), "http://localhost:20383/reset-password?token=token")
 }
 
+func TestLocalSendsFromTheConfiguredAddress(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		configured string
+		want       string
+	}{
+		"configured": {configured: "sender@example.com", want: "From: sender@example.com\r\n"},
+		"unset":      {configured: "", want: "From: noreply@mail.getstronger.studio\r\n"},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			delivered := newFakeSMTP(t)
+
+			c := new(config.Config)
+			c.Email.Provider = config.EmailProviderLocal
+			c.Email.FromAddress = test.configured
+			c.Email.SMTPPort = delivered.port
+			c.Server.AllowedOrigins = []string{"http://localhost:20383"}
+
+			provider, err := email.New(c)
+			require.NoError(t, err)
+
+			require.NoError(t, provider.SendPasswordReset(context.Background(), email.SendPasswordReset{
+				Name:  "Alex",
+				Email: "alex@example.com",
+				Token: "token",
+			}))
+
+			require.Contains(t, delivered.await(t), test.want)
+		})
+	}
+}
+
 func TestLocalSendFailsWhenTheServerIsUnreachable(t *testing.T) {
 	t.Parallel()
 

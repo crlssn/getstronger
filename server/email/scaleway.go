@@ -74,17 +74,12 @@ func newScaleway(c *config.Config, client *http.Client, baseURL string) (Email, 
 		region = "fr-par"
 	}
 
-	fromAddress := c.Email.FromAddress
-	if fromAddress == "" {
-		fromAddress = fromEmail
-	}
-
 	return &scaleway{
 		client:      client,
 		endpoint:    fmt.Sprintf("%s/transactional-email/v1alpha1/regions/%s/emails", strings.TrimRight(baseURL, "/"), region),
 		projectID:   c.Email.ScalewayProjectID,
 		secretKey:   c.Email.ScalewaySecretKey,
-		fromAddress: fromAddress,
+		fromAddress: senderAddress(c),
 		origin:      c.Server.AllowedOrigins[0],
 	}, nil
 }

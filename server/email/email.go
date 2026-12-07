@@ -29,12 +29,21 @@ func New(c *config.Config) (Email, error) {
 }
 
 const (
-	fromEmail = "noreply@getstronger.studio"
+	fromEmail = "noreply@mail.getstronger.studio"
 	fromName  = "GetStronger"
 
 	subjectSendVerification  = "[GetStronger] Verify your email"
 	subjectSendPasswordReset = "[GetStronger] Reset your password" //nolint:gosec
 )
+
+// senderAddress is EMAIL_FROM_ADDRESS, or the production sender when unset.
+func senderAddress(c *config.Config) string {
+	if c.Email.FromAddress != "" {
+		return c.Email.FromAddress
+	}
+
+	return fromEmail
+}
 
 type SendVerification struct {
 	Name  string

@@ -317,7 +317,7 @@ COOKIE_DOMAIN=.example.com
 JWT_ACCESS_TOKEN_KEY=<long-random-secret>
 JWT_REFRESH_TOKEN_KEY=<different-long-random-secret>
 EMAIL_PROVIDER=scaleway
-EMAIL_FROM_ADDRESS=noreply@getstronger.studio
+EMAIL_FROM_ADDRESS=noreply@mail.getstronger.studio
 SCW_PROJECT_ID=<production-project-id>
 SCW_TEM_REGION=fr-par
 SCW_TEM_SECRET_KEY=<email-iam-secret-key>
@@ -327,8 +327,10 @@ Replace `example.com` with the production domain. The backend supports Scaleway 
 
 ### 4. Configure Transactional Email
 
-1. Open **Transactional Email** in the Scaleway console and register the domain used by `EMAIL_FROM_ADDRESS` in the production Project.
-2. Add the SPF, DKIM, and recommended MX records shown by Scaleway to the domain's DNS zone.
+Transactional email sends from the `mail.getstronger.studio` subdomain. The root domain's mail is Proton's, so each keeps its own SPF, DKIM, MX, and DMARC records and neither can break the other.
+
+1. Open **Transactional Email** in the Scaleway console and register `mail.getstronger.studio`, the domain of `EMAIL_FROM_ADDRESS`, in the production Project.
+2. Add the SPF, DKIM, and recommended MX records shown by Scaleway to the subdomain. Its MX is Scaleway's blackhole, so replies to `noreply@` are dropped.
 3. Run the domain check and wait until the sending domain is validated.
 4. Set `SCW_PROJECT_ID` to the production Project ID, `SCW_TEM_REGION` to `fr-par`, and `SCW_TEM_SECRET_KEY` to the `getstronger-email` IAM application's secret key.
 
