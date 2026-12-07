@@ -2208,6 +2208,48 @@ func (s *repoSuite) TestDeleteUserNotFound() {
 	s.Require().ErrorIs(err, sql.ErrNoRows)
 }
 
+func (s *repoSuite) TestDeleteUserWorkoutNotificationsFailure() {
+	ctx := context.Background()
+	db := bob.NewDB(s.container.DB)
+
+	user := s.factory.NewUser()
+	workout := s.factory.NewWorkout(factory.WorkoutUserID(user.ID))
+	aboutWorkout := s.factory.NewNotification(
+		factory.NotificationUserID(s.factory.NewUser().ID),
+		factory.NotificationPayload(notification.Payload{
+			ActorID:   s.factory.NewUser().ID,
+			WorkoutID: workout.ID,
+		}),
+	)
+
+	// Refuse to delete only this notification, so the actor sweep before it
+	// still succeeds and the workout sweep is the statement that fails.
+	_, err := s.container.DB.ExecContext(ctx, fmt.Sprintf(`
+		CREATE FUNCTION public.refuse_notification_delete() RETURNS trigger
+			LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION USING ERRCODE = 'GS001'; END $$;
+		CREATE TRIGGER refuse_notification_delete BEFORE DELETE ON public.notifications
+			FOR EACH ROW WHEN (OLD.id = '%s') EXECUTE FUNCTION public.refuse_notification_delete();
+	`, aboutWorkout.ID))
+	s.Require().NoError(err)
+	s.T().Cleanup(func() {
+		_, errDrop := s.container.DB.ExecContext(ctx, `
+			DROP TRIGGER refuse_notification_delete ON public.notifications;
+			DROP FUNCTION public.refuse_notification_delete();
+		`)
+		s.Require().NoError(errDrop)
+	})
+
+	err = s.repo.DeleteUser(ctx, user.ID)
+	var pgErr *pgconn.PgError
+	s.Require().ErrorAs(err, &pgErr)
+	s.Require().Equal("GS001", pgErr.Code)
+
+	// The transaction rolls back, so the account survives a failed delete.
+	exists, err := models.Users.Query(models.SelectWhere.Users.ID.EQ(user.ID)).Exists(ctx, db)
+	s.Require().NoError(err)
+	s.Require().True(exists)
+}
+
 func (s *repoSuite) TestUpdateWorkoutSets() {
 	type expected struct {
 		err error
