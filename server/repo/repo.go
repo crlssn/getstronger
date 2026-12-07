@@ -2002,18 +2002,54 @@ func ListSetsWithExerciseID(exerciseID ...uuid.UUID) ListSetsOpt {
 	}
 }
 
+// ListSetsWithPageToken keeps the sets after the token's place in the
+// ListSetsNewestSessionFirst order. A token minted before it carried the
+// session reads as strictly older, giving up the rest of its session rather
+// than repeating any of it.
 func ListSetsWithPageToken(token []byte) ListSetsOpt {
 	return func() (bob.Mod[*dialect.SelectQuery], error) {
 		if token == nil {
 			return nil, nil
 		}
 
-		var pt PageToken
+		var pt setPageToken
 		if err := json.Unmarshal(token, &pt); err != nil {
 			return nil, fmt.Errorf("page token unmarshal: %w", err)
 		}
 
-		return pageTokenBoundary(models.Sets.Columns.CreatedAt, models.Sets.Columns.ID, pt), nil
+		createdAt, workoutID := models.Sets.Columns.CreatedAt, models.Sets.Columns.WorkoutID
+		if pt.WorkoutID.IsNil() {
+			return sm.Where(createdAt.LT(psql.Arg(pt.CreatedAt))), nil
+		}
+
+		session := psql.Group(createdAt, workoutID)
+		boundary := psql.Group(psql.Arg(pt.CreatedAt), psql.Arg(pt.WorkoutID))
+		return sm.Where(psql.Or(
+			session.LT(boundary),
+			psql.And(
+				session.EQ(boundary),
+				psql.Group(models.Sets.Columns.Position, models.Sets.Columns.ID).
+					GT(psql.Group(psql.Arg(pt.Position), psql.Arg(pt.ID))),
+			),
+		)), nil
+	}
+}
+
+// setPageToken names a set's place in the ListSetsNewestSessionFirst order.
+type setPageToken struct {
+	CreatedAt time.Time `json:"createdAt"`
+	WorkoutID uuid.UUID `json:"workoutId,omitempty"`
+	Position  int32     `json:"position"`
+	ID        uuid.UUID `json:"id,omitempty"`
+}
+
+// SetPageToken is the cursor ListSetsWithPageToken continues after set.
+func SetPageToken(set *training.Set) any {
+	return setPageToken{
+		CreatedAt: set.CreatedAt.Truncate(time.Microsecond),
+		WorkoutID: set.WorkoutID,
+		Position:  set.Position,
+		ID:        set.ID,
 	}
 }
 
@@ -2041,6 +2077,21 @@ func ListSetsOrderByCreatedAt(order order) ListSetsOpt {
 		}
 
 		return bob.Mods[*dialect.SelectQuery]{createdAt.Asc(), id.Asc()}, nil
+	}
+}
+
+// ListSetsNewestSessionFirst orders sessions newest first and each session's
+// sets in the order they were logged. Every set of a workout shares
+// created_at, so the workout keeps tied sessions apart and position orders
+// within one; the ID only keeps the order total.
+func ListSetsNewestSessionFirst() ListSetsOpt {
+	return func() (bob.Mod[*dialect.SelectQuery], error) {
+		return bob.Mods[*dialect.SelectQuery]{
+			sm.OrderBy(models.Sets.Columns.CreatedAt).Desc(),
+			sm.OrderBy(models.Sets.Columns.WorkoutID).Desc(),
+			sm.OrderBy(models.Sets.Columns.Position).Asc(),
+			sm.OrderBy(models.Sets.Columns.ID).Asc(),
+		}, nil
 	}
 }
 

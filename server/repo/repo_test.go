@@ -2867,6 +2867,71 @@ func (s *repoSuite) TestListPageTokens() {
 	})
 }
 
+// Every set of a workout shares created_at, so exercise history reads a
+// session's sets in the order they were logged, and a page that ends partway
+// through a session continues with the session's next set.
+func (s *repoSuite) TestListSetsReadsEachSessionInLoggedOrder() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	newer := time.Now().UTC().Truncate(time.Microsecond)
+	older := newer.Add(-time.Hour)
+
+	// Two sessions tie on created_at to show the workout keeps them apart.
+	type session struct {
+		id   uuid.UUID
+		reps []int
+	}
+	log := func(at time.Time, reps ...int) session {
+		workout := s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutCreatedAt(at))
+		// Inserted last to first, so neither insertion order nor id gives the answer.
+		for position := len(reps) - 1; position >= 0; position-- {
+			s.factory.NewSet(
+				factory.SetUserID(user.ID),
+				factory.SetExerciseID(exercise.ID),
+				factory.SetWorkoutID(workout.ID),
+				factory.SetReps(reps[position]),
+				factory.SetPosition(position),
+				factory.SetCreatedAt(at),
+			)
+		}
+		return session{id: uuid.UUID(workout.ID), reps: reps}
+	}
+
+	latest := log(newer, 1, 2, 3, 4, 5, 6, 7, 8)
+	tiedA := log(older, 11, 12, 13)
+	tiedB := log(older, 21, 22, 23)
+	if bytes.Compare(tiedA.id.Bytes(), tiedB.id.Bytes()) < 0 {
+		tiedA, tiedB = tiedB, tiedA
+	}
+	want := slices.Concat(latest.reps, tiedA.reps, tiedB.reps)
+
+	const pageLimit = 3
+	var seen []int
+	var token []byte
+	for range len(want) {
+		listed, err := s.repo.ListSets(
+			ctx,
+			repo.ListSetsWithExerciseID(exercise.ID),
+			repo.ListSetsWithLimit(pageLimit+1),
+			repo.ListSetsWithPageToken(token),
+			repo.ListSetsNewestSessionFirst(),
+		)
+		s.Require().NoError(err)
+		page, err := repo.PaginateSliceWithToken(listed, pageLimit, repo.SetPageToken)
+		s.Require().NoError(err)
+		for _, set := range page.Items {
+			seen = append(seen, int(set.Reps))
+		}
+		if page.NextPageToken == nil {
+			break
+		}
+		token = page.NextPageToken
+	}
+
+	s.Require().Equal(want, seen)
+}
+
 // An empty token is no token: it is what a client sends when it is asking for
 // the first page, and both codecs elide a zero-length bytes field on the way
 // in, so an option that compares against nil alone reads one as a cursor and
@@ -2999,12 +3064,10 @@ func (s *repoSuite) TestListPageTokensSurviveCreatedAtTies() {
 				repo.ListSetsWithExerciseID(exercise.ID),
 				repo.ListSetsWithLimit(pageLimit+1),
 				repo.ListSetsWithPageToken(token),
-				repo.ListSetsOrderByCreatedAt(repo.DESC),
+				repo.ListSetsNewestSessionFirst(),
 			)
 			s.Require().NoError(err)
-			page, err := repo.PaginateSlice(listed, pageLimit, func(set *training.Set) (time.Time, uuid.UUID) {
-				return set.CreatedAt, set.ID
-			})
+			page, err := repo.PaginateSliceWithToken(listed, pageLimit, repo.SetPageToken)
 			s.Require().NoError(err)
 			ids := make([]string, 0, len(page.Items))
 			for _, set := range page.Items {
