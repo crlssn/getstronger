@@ -136,13 +136,10 @@ export const weightIn = (kilograms: number, unit?: WeightUnit): Measured => {
 }
 
 /**
- * A stored kilometre total in the unit the athlete reads in, kept in two parts.
+ * A kilometre distance in the athlete's unit, to two decimals unless told otherwise.
  *
  * Distances are stored and sent in kilometres whatever unit the set was entered
  * in, so every total shown outside a set's own row goes through here.
- */
-/**
- * A distance in the athlete's unit, to two decimals unless told otherwise.
  *
  * `fixedDigits` is for a number being watched rather than read: it keeps every
  * decimal, so a live total ticks up with each fix instead of turning over
