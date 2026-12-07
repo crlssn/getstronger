@@ -1472,9 +1472,12 @@ func (s *exerciseSuite) TestListSets() {
 				})
 
 				// The cursor names the page's last row: the older of the two sets.
-				token := repo.PageTokenCreatedAt(sets[0].CreatedAt)
-				token.ID = sets[0].ID
-				nextPageToken, err := json.Marshal(token)
+				nextPageToken, err := json.Marshal(repo.SetPageToken(&training.Set{
+					ID:        sets[0].ID,
+					WorkoutID: sets[0].WorkoutID,
+					Position:  sets[0].Position,
+					CreatedAt: sets[0].CreatedAt,
+				}))
 				s.Require().NoError(err)
 				t.expected.res.Pagination.NextPageToken = nextPageToken
 

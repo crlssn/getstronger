@@ -380,6 +380,57 @@ test.describe('exercise library', () => {
     const setsTable = page.getByRole('table', { name: `${exerciseName} sets` })
     await expect(setsTable.getByRole('row', { name: /Set 1.*40\s*(kg|lbs)\s*5/ })).toBeVisible()
   })
+
+  // Every set of a session is saved in one transaction and shares a timestamp,
+  // so the history used to read a session's sets in random order.
+  test('lists a session’s logged sets in the order they were logged @mutation', async ({
+    page,
+  }) => {
+    const exerciseName = uniqueName('E2E Logged order')
+    const reps = ['1', '2', '3', '4', '5', '6']
+
+    await page.goto('/exercises/create')
+    await page.locator('form input[type="text"]').first().fill(exerciseName)
+    await page.getByRole('button', { name: 'Create exercise' }).click()
+    await expect(page).toHaveURL(/\/exercises$/)
+
+    try {
+      await page.goto('/workouts/quick')
+      await page.getByRole('button', { name: 'Choose exercise' }).click()
+      const picker = page.getByRole('dialog', { name: 'Add exercise' })
+      await picker.getByLabel('Search exercises').fill(exerciseName)
+      await picker
+        .getByRole('button')
+        .filter({ has: page.locator('strong') })
+        .first()
+        .click()
+      for (const [index, count] of reps.entries()) {
+        const number = index + 1
+        await page
+          .getByRole('textbox', { name: `${exerciseName} set ${number} weight`, exact: true })
+          .fill('40')
+        await page
+          .getByRole('textbox', { name: `${exerciseName} set ${number} reps`, exact: true })
+          .fill(count)
+      }
+      await page.getByRole('button', { name: 'Complete exercise' }).click()
+      await page.getByRole('button', { name: 'Finish workout' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Finish and save' }).click()
+      await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+
+      await page.goto('/exercises')
+      await page.getByLabel('Search exercises').fill(exerciseName)
+      await page.getByRole('link').filter({ hasText: exerciseName }).first().click()
+      const loggedSets = page
+        .locator('section')
+        .filter({ has: page.getByRole('heading', { name: 'Logged sets' }) })
+        .getByRole('link')
+      await expect(loggedSets).toHaveCount(reps.length)
+      await expect(loggedSets).toHaveText(reps.map((count) => new RegExp(`×\\s*${count}\\b`)))
+    } finally {
+      await deleteExercise(page, exerciseName)
+    }
+  })
 })
 
 // Exercises are picked into the block that trains them, through the sheet the

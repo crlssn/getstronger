@@ -362,7 +362,7 @@ func (h *exerciseHandler) ListSets(ctx context.Context, req *connect.Request[api
 	opts := []repo.ListSetsOpt{
 		repo.ListSetsWithLimit(limit + 1),
 		repo.ListSetsWithPageToken(req.Msg.GetPagination().GetPageToken()),
-		repo.ListSetsOrderByCreatedAt(repo.DESC),
+		repo.ListSetsNewestSessionFirst(),
 	}
 
 	if req.Msg.GetExerciseIds() != nil {
@@ -391,9 +391,7 @@ func (h *exerciseHandler) ListSets(ctx context.Context, req *connect.Request[api
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
-	paginated, err := repo.PaginateSlice(sets, limit, func(set *training.Set) (time.Time, uuid.UUID) {
-		return set.CreatedAt, set.ID
-	})
+	paginated, err := repo.PaginateSliceWithToken(sets, limit, repo.SetPageToken)
 	if err != nil {
 		log.Error("Paginate exercise sets", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInternal, nil)
