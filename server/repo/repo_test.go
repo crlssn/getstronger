@@ -2127,6 +2127,15 @@ func (s *repoSuite) TestDeleteUser() {
 		factory.NotificationUserID(other.ID),
 		factory.NotificationPayload(notification.Payload{ActorID: user.ID}),
 	)
+	// A third party's comment on the account's workout notifies earlier
+	// commenters with that party as actor: the workout is all that ties it here.
+	aboutWorkout := s.factory.NewNotification(
+		factory.NotificationUserID(other.ID),
+		factory.NotificationPayload(notification.Payload{
+			ActorID:   s.factory.NewUser().ID,
+			WorkoutID: workout.ID,
+		}),
+	)
 	unrelated := s.factory.NewNotification(factory.NotificationUserID(other.ID))
 
 	s.Require().NoError(s.repo.DeleteUser(ctx, user.ID))
@@ -2168,6 +2177,9 @@ func (s *repoSuite) TestDeleteUser() {
 		{"notification about the user", func() (bool, error) {
 			return models.Notifications.Query(models.SelectWhere.Notifications.ID.EQ(aboutUser.ID)).Exists(ctx, db)
 		}},
+		{"notification about the user's workout", func() (bool, error) {
+			return models.Notifications.Query(models.SelectWhere.Notifications.ID.EQ(aboutWorkout.ID)).Exists(ctx, db)
+		}},
 		{"follow", func() (bool, error) {
 			return models.Followers.Query(models.SelectWhere.Followers.FollowerID.EQ(user.ID)).Exists(ctx, db)
 		}},
@@ -2194,6 +2206,48 @@ func (s *repoSuite) TestDeleteUser() {
 func (s *repoSuite) TestDeleteUserNotFound() {
 	err := s.repo.DeleteUser(context.Background(), uuid.Must(uuid.NewV4()))
 	s.Require().ErrorIs(err, sql.ErrNoRows)
+}
+
+func (s *repoSuite) TestDeleteUserWorkoutNotificationsFailure() {
+	ctx := context.Background()
+	db := bob.NewDB(s.container.DB)
+
+	user := s.factory.NewUser()
+	workout := s.factory.NewWorkout(factory.WorkoutUserID(user.ID))
+	aboutWorkout := s.factory.NewNotification(
+		factory.NotificationUserID(s.factory.NewUser().ID),
+		factory.NotificationPayload(notification.Payload{
+			ActorID:   s.factory.NewUser().ID,
+			WorkoutID: workout.ID,
+		}),
+	)
+
+	// Refuse to delete only this notification, so the actor sweep before it
+	// still succeeds and the workout sweep is the statement that fails.
+	_, err := s.container.DB.ExecContext(ctx, fmt.Sprintf(`
+		CREATE FUNCTION public.refuse_notification_delete() RETURNS trigger
+			LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION USING ERRCODE = 'GS001'; END $$;
+		CREATE TRIGGER refuse_notification_delete BEFORE DELETE ON public.notifications
+			FOR EACH ROW WHEN (OLD.id = '%s') EXECUTE FUNCTION public.refuse_notification_delete();
+	`, aboutWorkout.ID))
+	s.Require().NoError(err)
+	s.T().Cleanup(func() {
+		_, errDrop := s.container.DB.ExecContext(ctx, `
+			DROP TRIGGER refuse_notification_delete ON public.notifications;
+			DROP FUNCTION public.refuse_notification_delete();
+		`)
+		s.Require().NoError(errDrop)
+	})
+
+	err = s.repo.DeleteUser(ctx, user.ID)
+	var pgErr *pgconn.PgError
+	s.Require().ErrorAs(err, &pgErr)
+	s.Require().Equal("GS001", pgErr.Code)
+
+	// The transaction rolls back, so the account survives a failed delete.
+	exists, err := models.Users.Query(models.SelectWhere.Users.ID.EQ(user.ID)).Exists(ctx, db)
+	s.Require().NoError(err)
+	s.Require().True(exists)
 }
 
 func (s *repoSuite) TestUpdateWorkoutSets() {
