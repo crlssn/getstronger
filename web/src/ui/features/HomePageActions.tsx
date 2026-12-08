@@ -115,7 +115,7 @@ export const HomePageActions = ({ open, onOpenChange }: Props) => {
                 id: plan.id,
                 to: `/plans/${plan.id}`,
                 title: plan.name,
-                subtitle: `${plan.routines.length} ${t('common.routines').toLocaleLowerCase()}`,
+                subtitle: t('training.planForm.routineCount', { count: plan.routines.length }),
                 avatar: <RectangleStackIcon aria-hidden="true" />,
               })),
           },

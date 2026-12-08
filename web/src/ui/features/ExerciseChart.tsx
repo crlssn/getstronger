@@ -118,7 +118,7 @@ export const ExerciseChart = ({ sets, exercise }: Props) => {
         return `${weight.value} ${weight.unit}`
       }
       case 'reps':
-        return `${formatNumber(value)} ${t('common.reps').toLocaleLowerCase()}`
+        return t('exercise.chart.repCount', { count: value, reps: formatNumber(value) })
       case 'durationSeconds':
         return formatDurationDisplay(value)
       case 'distance':

@@ -211,6 +211,27 @@ describe('ExerciseChart', () => {
     expect(screen.getByText('8:20 min/mi')).toBeInTheDocument()
   })
 
+  // A heavy single is one rep, not "1 reps".
+  test('counts a single rep in the singular', async () => {
+    const singles = [
+      set('2026-08-13T08:00:00Z', { weight: 100, reps: 3 }),
+      set('2026-08-14T08:00:00Z', { weight: 120, reps: 1 }),
+    ]
+    renderWithProviders(<ExerciseChart sets={singles} exercise={lift} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reps' }))
+
+    expect(screen.getByText('1 rep')).toBeInTheDocument()
+  })
+
+  test('counts several reps in the plural', async () => {
+    renderWithProviders(<ExerciseChart sets={twoDays} exercise={lift} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reps' }))
+
+    expect(screen.getByText('5 reps')).toBeInTheDocument()
+  })
+
   test('reports the move from the first day to the last', () => {
     renderWithProviders(<ExerciseChart sets={twoDays} exercise={lift} />)
 
