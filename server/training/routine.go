@@ -32,7 +32,7 @@ func (r *Routine) Deleted() bool {
 
 var (
 	// ErrRoutineExerciseUnknown reports an exercise a routine cannot hold,
-	// because it does not exist or belongs to another athlete.
+	// because it does not exist, belongs to another athlete or is deleted.
 	ErrRoutineExerciseUnknown = errors.New("routine exercise is unknown")
 	// ErrRoutineExerciseOrderMismatch reports a reordering that names something
 	// other than exactly the exercises the routine already holds.
@@ -41,10 +41,14 @@ var (
 
 // ResolveRoutineExercises arranges available into the order requestedIDs asks
 // for. Every requested exercise must be available: a routine cannot hold an
-// exercise that does not exist, that belongs to somebody else, or that the
-// request names twice.
+// exercise that does not exist, that belongs to somebody else, that the athlete
+// has deleted, or that the request names twice.
 func ResolveRoutineExercises(available []*Exercise, requestedIDs []uuid.UUID) ([]*Exercise, error) {
 	if len(available) != len(requestedIDs) {
+		return nil, ErrRoutineExerciseUnknown
+	}
+
+	if slices.ContainsFunc(available, (*Exercise).Deleted) {
 		return nil, ErrRoutineExerciseUnknown
 	}
 

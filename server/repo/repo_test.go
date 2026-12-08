@@ -3126,39 +3126,6 @@ func (s *repoSuite) TestListPageTokensSurviveCreatedAtTies() {
 	})
 }
 
-// A routine may only hold exercises its owner still has, so the two ways that
-// can be untrue are refused before anything is written.
-func (s *repoSuite) TestCreateRoutineRefusesExercisesItMayNotHold() {
-	ctx := context.Background()
-	user := s.factory.NewUser()
-
-	s.Run("err_another_athletes_exercise", func() {
-		theirs := s.factory.NewExercise(factory.ExerciseUserID(s.factory.NewUser().ID))
-
-		_, err := s.repo.CreateRoutine(ctx, repo.CreateRoutineParams{
-			UserID:      user.ID,
-			Name:        "Borrowed",
-			ExerciseIDs: []uuid.UUID{theirs.ID},
-		})
-		s.Require().ErrorIs(err, repo.ErrRoutineExerciseBelongsToAnotherUser)
-	})
-
-	s.Run("err_deleted_exercise", func() {
-		deleted := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
-		s.Require().NoError(s.repo.SoftDeleteExercise(ctx, repo.SoftDeleteExerciseParams{
-			UserID:     user.ID,
-			ExerciseID: deleted.ID,
-		}))
-
-		_, err := s.repo.CreateRoutine(ctx, repo.CreateRoutineParams{
-			UserID:      user.ID,
-			Name:        "Retired",
-			ExerciseIDs: []uuid.UUID{deleted.ID},
-		})
-		s.Require().ErrorIs(err, repo.ErrRoutineExerciseDeleted)
-	})
-}
-
 // Deleting by no criterion at all would delete by the first row it found, so
 // the call is refused rather than run.
 func (s *repoSuite) TestDeleteWorkoutRequiresAnOption() {

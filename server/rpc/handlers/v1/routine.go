@@ -29,14 +29,29 @@ func (h *routineLibrary) CreateRoutine(ctx context.Context, req *connect.Request
 	log := xcontext.MustExtractLogger(ctx)
 	userID := xcontext.MustExtractUserID(ctx)
 
-	exerciseIDs, err := parser.UUIDs(req.Msg.GetExerciseIds())
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, nil)
-	}
-
 	groups, err := routineGroupDrafts(req.Msg.GetGroups())
 	if err != nil {
 		return nil, err
+	}
+
+	exerciseIDs, err := requestedRoutineExerciseIDs(groups, req.Msg.GetExerciseIds())
+	if err != nil {
+		return nil, err
+	}
+
+	exercises, err := h.repo.ListExercises(
+		ctx,
+		repo.ListExercisesWithIDs(exerciseIDs),
+		repo.ListExercisesWithUserID(userID),
+	)
+	if err != nil {
+		log.Error("List exercises for routine creation", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInternal, nil)
+	}
+
+	if _, err = training.ResolveRoutineExercises(exercises, exerciseIDs); err != nil {
+		log.Warn("Routine exercises unresolved for creation", zap.Stringers("exercise_ids", exerciseIDs), zap.Error(err))
+		return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 	}
 
 	routine, err := h.repo.CreateRoutine(ctx, repo.CreateRoutineParams{
@@ -124,7 +139,7 @@ func (h *routineLibrary) UpdateRoutine(ctx context.Context, req *connect.Request
 
 	routineExercises, err := training.ResolveRoutineExercises(exercises, update.exerciseIDs)
 	if err != nil {
-		log.Warn("Routine exercises unresolved", zap.Stringers("exercise_ids", update.exerciseIDs), zap.Error(err))
+		log.Warn("Routine exercises unresolved for update", zap.Stringers("exercise_ids", update.exerciseIDs), zap.Error(err))
 		return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 	}
 
@@ -166,12 +181,17 @@ type routineUpdate struct {
 }
 
 func routineUpdateFrom(routine *apiv1.Routine) (routineUpdate, error) {
-	exerciseIDs, err := requestedRoutineExerciseIDs(routine)
+	flat := make([]string, 0, len(routine.GetExercises()))
+	for _, exercise := range routine.GetExercises() {
+		flat = append(flat, exercise.GetId())
+	}
+
+	groups, err := routineGroupDrafts(routine.GetGroups())
 	if err != nil {
 		return routineUpdate{}, err
 	}
 
-	groups, err := routineGroupDrafts(routine.GetGroups())
+	exerciseIDs, err := requestedRoutineExerciseIDs(groups, flat)
 	if err != nil {
 		return routineUpdate{}, err
 	}
@@ -224,37 +244,31 @@ func (h *routineLibrary) updatedRoutine(
 	return parser.RoutineWithGroups(routine, groups), nil
 }
 
-// requestedRoutineExerciseIDs is every exercise the request names, in the order
+// requestedRoutineExerciseIDs is every exercise a request names, in the order
 // the routine will be trained in. A client that sends groups need not repeat
 // them in the flat list, and one that sends no groups keeps working as before.
-func requestedRoutineExerciseIDs(routine *apiv1.Routine) ([]uuid.UUID, error) {
-	ids := make([]uuid.UUID, 0, len(routine.GetExercises()))
-	seen := make(map[uuid.UUID]struct{}, len(routine.GetExercises()))
-
-	for _, group := range routine.GetGroups() {
-		for _, entry := range group.GetExercises() {
-			id, err := parser.UUID(entry.GetExercise().GetId())
-			if err != nil {
-				return nil, connect.NewError(connect.CodeInvalidArgument, nil)
-			}
-			if _, ok := seen[id]; ok {
-				continue
-			}
+func requestedRoutineExerciseIDs(groups []training.RoutineGroupDraft, flat []string) ([]uuid.UUID, error) {
+	ids := make([]uuid.UUID, 0, len(flat))
+	seen := make(map[uuid.UUID]struct{}, len(flat))
+	add := func(id uuid.UUID) {
+		if _, ok := seen[id]; !ok {
 			seen[id] = struct{}{}
 			ids = append(ids, id)
 		}
 	}
 
-	for _, exercise := range routine.GetExercises() {
-		id, err := parser.UUID(exercise.GetId())
+	for _, group := range groups {
+		for _, entry := range group.Exercises {
+			add(entry.ExerciseID)
+		}
+	}
+
+	for _, raw := range flat {
+		id, err := parser.UUID(raw)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		ids = append(ids, id)
+		add(id)
 	}
 
 	return ids, nil

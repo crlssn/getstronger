@@ -38,6 +38,13 @@ func TestResolveRoutineExercises(t *testing.T) {
 		_, err := training.ResolveRoutineExercises([]*training.Exercise{exercise(first)}, []uuid.UUID{first, first})
 		require.ErrorIs(t, err, training.ErrRoutineExerciseUnknown)
 	})
+
+	t.Run("rejects a deleted exercise", func(t *testing.T) {
+		t.Parallel()
+		deleted := &training.Exercise{ID: first, DeletedAt: time.Now()}
+		_, err := training.ResolveRoutineExercises([]*training.Exercise{deleted}, []uuid.UUID{first})
+		require.ErrorIs(t, err, training.ErrRoutineExerciseUnknown)
+	})
 }
 
 func TestValidateExerciseOrder(t *testing.T) {
