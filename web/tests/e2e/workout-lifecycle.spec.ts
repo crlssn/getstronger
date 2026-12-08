@@ -1216,6 +1216,64 @@ test.describe('planned workouts and history', () => {
 
 // A draft outlives the session that logged it, so the same athlete finds it on
 // their way back in. A phone lent to a training partner must not.
+// Eleven hours behind UTC, so the athlete's Monday midnight and UTC's are far
+// apart and a workout logged between them belongs to a different week by each.
+test.describe('the week on the profile', () => {
+  const zoneOffsetMs = -11 * 60 * 60 * 1000
+  test.use({ timezoneId: 'Pacific/Pago_Pago' })
+  test.beforeEach(async ({ page }) => logIn(page))
+
+  // Monday 00:00 of the week `now` falls in, read on a clock `offsetMs` from UTC.
+  const weekStart = (now: number, offsetMs: number) => {
+    const local = new Date(now + offsetMs)
+    const sinceMonday = (local.getUTCDay() + 6) % 7
+    const monday = Date.UTC(
+      local.getUTCFullYear(),
+      local.getUTCMonth(),
+      local.getUTCDate() - sinceMonday,
+    )
+    return monday - offsetMs
+  }
+
+  test("counts a workout in the athlete's own week, not UTC's @mutation", async ({ page }) => {
+    const summary = page.getByRole('region', { name: 'Training summary' }).locator('article')
+    const workoutsStat = summary.filter({ hasText: 'workouts' }).locator('strong')
+    const volumeStat = summary.filter({ hasText: 'volume this week' }).locator('strong')
+    const numberIn = async (stat: typeof volumeStat) =>
+      Number((await stat.innerText()).replace(/[^\d.]/g, ''))
+
+    await page.goto('/profile')
+    await expect(volumeStat).toBeVisible()
+    const workoutsBefore = await numberIn(workoutsStat)
+    const volumeBefore = await numberIn(volumeStat)
+
+    // A minute before the later of the two week starts: the earlier start's
+    // week holds it and the later one's does not.
+    const now = Date.now()
+    const localStart = weekStart(now, zoneOffsetMs)
+    const finishedAt = Math.max(localStart, weekStart(now, 0)) - 60_000
+    const inAthletesWeek = finishedAt >= localStart
+
+    await page.route('**/api.v1.WorkoutService/CreateWorkout', async (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      body.startedAt = new Date(finishedAt - 30 * 60_000).toISOString()
+      body.finishedAt = new Date(finishedAt).toISOString()
+      await route.continue({ postData: JSON.stringify(body) })
+    })
+    await page.goto('/workouts/quick')
+    const exercise = await addFirstExercise(page)
+    await logFirstSet(page, exercise, '25', '8')
+    await page.getByRole('button', { name: 'Complete exercise' }).click()
+    await finishAndSave(page)
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+
+    await page.goto('/profile')
+    // The lifetime count says the dashboard has the new workout.
+    await expect(workoutsStat).toHaveText((workoutsBefore + 1).toLocaleString('en-US'))
+    expect(await numberIn(volumeStat)).toBeCloseTo(volumeBefore + (inAthletesWeek ? 200 : 0), 1)
+  })
+})
+
 test.describe('a draft and the device it is on', () => {
   const workoutTab = (page: E2EPage) =>
     page

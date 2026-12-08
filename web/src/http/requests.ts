@@ -331,6 +331,8 @@ export const getDashboard = async (
 ): Promise<GetDashboardResponse | void> => {
   const req = create(GetDashboardRequestSchema, {
     preferredRoutineId,
+    // The week's totals start at the athlete's Monday midnight, not UTC's.
+    utcOffsetMinutes: -new Date().getTimezoneOffset(),
   })
   return tryCatch(() => routineClient.getDashboard(req))
 }

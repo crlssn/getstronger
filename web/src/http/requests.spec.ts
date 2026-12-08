@@ -7,6 +7,7 @@ import { Code, ConnectError } from '@connectrpc/connect'
 const {
   createExercise,
   createWorkout,
+  getDashboard,
   getUser,
   login,
   markNotificationsAsRead,
@@ -15,6 +16,7 @@ const {
 } = vi.hoisted(() => ({
   createExercise: vi.fn(),
   createWorkout: vi.fn(),
+  getDashboard: vi.fn(),
   getUser: vi.fn(),
   login: vi.fn(),
   markNotificationsAsRead: vi.fn(),
@@ -27,7 +29,7 @@ vi.mock('./clients', () => ({
   exerciseClient: { createExercise },
   feedClient: {},
   notificationClient: { markNotificationsAsRead },
-  routineClient: { updateRoutine },
+  routineClient: { getDashboard, updateRoutine },
   userClient: { getUser },
   workoutClient: { createWorkout },
 }))
@@ -46,6 +48,7 @@ import {
   consumeRequestNotFound,
   createWorkout as createAWorkout,
   getCurrentUser,
+  getDashboard as fetchDashboard,
   getUser as fetchUser,
   login as logIn,
   markNotificationAsRead,
@@ -63,6 +66,26 @@ beforeEach(() => {
 
 afterEach(() => {
   setNavigator(undefined)
+})
+
+describe('getDashboard', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // The server totals the week from the athlete's own Monday midnight, which it
+  // can only find with the device's offset from UTC.
+  it("sends the device's offset from UTC", async () => {
+    // New York in winter: getTimezoneOffset counts minutes behind UTC.
+    vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(300)
+    getDashboard.mockResolvedValue({})
+
+    await fetchDashboard('')
+
+    expect(getDashboard).toHaveBeenCalledWith(
+      expect.objectContaining({ utcOffsetMinutes: -300 }),
+    )
+  })
 })
 
 describe('markNotificationAsRead', () => {

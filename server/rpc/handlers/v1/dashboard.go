@@ -31,6 +31,7 @@ type dashboardSources interface {
 const (
 	dashboardListLimit = 50
 	recentWorkoutLimit = 3
+	secondsPerMinute   = 60
 )
 
 // dashboard is the one screen that spans the whole training context, so it is
@@ -97,7 +98,8 @@ func (d *dashboard) GetDashboard(ctx context.Context, req *connect.Request[apiv1
 		log.Error("Count workouts for dashboard", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
-	thisWeek := training.WeekOf(time.Now().UTC()).Summarise(workouts)
+	athleteClock := time.FixedZone("", int(req.Msg.GetUtcOffsetMinutes())*secondsPerMinute)
+	thisWeek := training.WeekOf(time.Now().In(athleteClock)).Summarise(workouts)
 
 	log.Info("Dashboard returned")
 	return connect.NewResponse(&apiv1.GetDashboardResponse{
