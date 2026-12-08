@@ -9,7 +9,8 @@ const parseEntry = (value: string) => {
   const trimmed = value.trim()
   if (!trimmed) return undefined
 
-  const parsed = Number(trimmed)
+  // A comma-region decimal keypad, such as Swedish iOS, has no point to type.
+  const parsed = Number(trimmed.replace(',', '.'))
   return Number.isFinite(parsed) ? parsed : undefined
 }
 

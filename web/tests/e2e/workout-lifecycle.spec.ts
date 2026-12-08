@@ -448,6 +448,29 @@ test.describe('quick workout lifecycle', () => {
     await expect(row).not.toContainText('kg')
   })
 
+  // A comma-region iOS decimal keypad has no point, so a comma is the only
+  // decimal separator a Swedish athlete can type.
+  test('saves a weight typed with a decimal comma @mutation', async ({ page }) => {
+    await page.goto('/workouts/quick')
+    const exercise = await addFirstExercise(page)
+    await logFirstSet(page, exercise, '62,5')
+    await expect(
+      page.getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true }),
+    ).toHaveValue('62.5')
+    await page.getByRole('button', { name: 'Complete exercise' }).click()
+    await finishAndSave(page)
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+
+    const exerciseRow = page.locator('button[aria-expanded]').filter({ hasText: exercise })
+    if ((await exerciseRow.getAttribute('aria-expanded')) !== 'true') await exerciseRow.click()
+    await expect(
+      page
+        .getByRole('table', { name: `${exercise} sets` })
+        .getByRole('row')
+        .filter({ hasNotText: 'Set' }),
+    ).toContainText('62.5')
+  })
+
   test('discards local progress without creating a workout @mutation', async ({ page }) => {
     await page.goto('/workouts/quick')
     const exercise = await addFirstExercise(page)
