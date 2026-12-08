@@ -82,9 +82,7 @@ describe('getDashboard', () => {
 
     await fetchDashboard('')
 
-    expect(getDashboard).toHaveBeenCalledWith(
-      expect.objectContaining({ utcOffsetMinutes: -300 }),
-    )
+    expect(getDashboard).toHaveBeenCalledWith(expect.objectContaining({ utcOffsetMinutes: -300 }))
   })
 })
 
