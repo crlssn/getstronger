@@ -28,13 +28,17 @@ import {
   paceIn,
   weightIn,
 } from '@/utils/exerciseMeasurements'
-import { trendByDay, trendBySet, trendChange } from '@/utils/exerciseTrend'
+import { downSample, trendByDay, trendBySet, trendChange } from '@/utils/exerciseTrend'
 import { formatNumber } from '@/utils/numbers'
 import { usePrefersReducedMotion } from '@/utils/usePrefersReducedMotion'
 import { weightUnitLabel } from '@/utils/weightUnits'
 import styles from './ExerciseChart.module.css'
 
 ChartJS.register(Tooltip, LineElement, CategoryScale, LinearScale, Filler, PointElement)
+
+// More points than a chart this size can show, and every one past them costs
+// time without changing the shape.
+const maxChartPoints = 60
 
 interface Props {
   sets: Set[]
@@ -105,7 +109,12 @@ export const ExerciseChart = ({ sets, exercise }: Props) => {
   const perSet = metric === 'distance' || metric === 'durationSeconds' || metric === 'pace'
   // A set that never recorded the plotted measure would drag the line to
   // zero, so only the sets that did are plotted.
-  const series = perSet ? points.filter((point) => point[metric] > 0) : days
+  // Thinned only after each day is aggregated, so a day's best and volume
+  // still come from every set it had.
+  const series = downSample(
+    perSet ? points.filter((point) => point[metric] > 0) : days,
+    maxChartPoints,
+  )
   const values = series.map((point) => point[metric])
   const latest = values[values.length - 1] ?? 0
 
