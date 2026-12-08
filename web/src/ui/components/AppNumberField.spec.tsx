@@ -71,6 +71,35 @@ describe('AppNumberField', () => {
     expect(field).toHaveValue('62.7')
   })
 
+  // A Swedish iOS decimal keypad offers a comma and no point.
+  test('reads a decimal comma as a decimal point', async () => {
+    const onChange = vi.fn()
+    render(<AppNumberField aria-label="Weight" value={undefined} onChange={onChange} />)
+
+    await userEvent.type(screen.getByLabelText('Weight'), '62,5')
+
+    expect(onChange).toHaveBeenLastCalledWith(62.5)
+  })
+
+  test('keeps a decimal typed with a comma when the field is left', async () => {
+    render(<Harness />)
+
+    const field = screen.getByLabelText('Weight')
+    await userEvent.type(field, '62,5')
+    await userEvent.tab()
+
+    expect(field).toHaveValue('62.5')
+  })
+
+  test('reads a trailing comma as the whole number', async () => {
+    const onChange = vi.fn()
+    render(<AppNumberField aria-label="Weight" value={undefined} onChange={onChange} />)
+
+    await userEvent.type(screen.getByLabelText('Weight'), '62,')
+
+    expect(onChange).toHaveBeenLastCalledWith(62)
+  })
+
   test('snaps to the number when the field is left', async () => {
     render(<Harness />)
 
