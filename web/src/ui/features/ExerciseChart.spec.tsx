@@ -241,6 +241,42 @@ describe('ExerciseChart', () => {
     expect(screen.getByRole('status')).toHaveTextContent('First result logged')
   })
 
+  describe('over a long history', () => {
+    // Newest first, as the sets arrive: day `index` of `days`, five sets each.
+    const history = (days: number, weights: number[]) =>
+      Array.from({ length: days }, (_, index) => {
+        const day = new Date(Date.UTC(2026, 0, 1 + days - 1 - index, 8))
+        return weights.map((weight, order) =>
+          set(new Date(day.getTime() - order * 60_000).toISOString(), { weight, reps: 5 }),
+        )
+      }).flat()
+
+    // 75 sets is three pages; thinning them before taking each day's best
+    // dropped the heaviest set from every other day.
+    test("takes each day's best and volume from every set", async () => {
+      renderWithProviders(
+        <ExerciseChart sets={history(15, [100, 90, 80, 70, 60])} exercise={lift} />,
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: 'kg' }))
+      expect(values()).toEqual(Array(15).fill(100))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Vol' }))
+      expect(values()).toEqual(Array(15).fill(2000))
+    })
+
+    test('thins the days it draws and ends on the latest', async () => {
+      const sets = history(90, [100])
+      sets[0] = set('2026-03-31T08:00:00Z', { weight: 150, reps: 5 })
+      renderWithProviders(<ExerciseChart sets={sets} exercise={lift} />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'kg' }))
+      expect(values().length).toBeLessThanOrEqual(60)
+      expect(values().at(-1)).toBe(150)
+      expect(values()[0]).toBe(100)
+    })
+  })
+
   test('says there is nothing yet when there is nothing yet', () => {
     renderWithProviders(<ExerciseChart sets={[]} exercise={lift} />)
 

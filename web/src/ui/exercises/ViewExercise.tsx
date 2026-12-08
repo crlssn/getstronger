@@ -40,15 +40,10 @@ import { appendPage } from '@/utils/appendPage'
 import blurActiveElement from '@/utils/blurActiveElement'
 import { formatTimestamp } from '@/utils/datetime'
 import { formatExerciseSet, isDistanceTimeExercise } from '@/utils/exerciseMeasurements'
-import { downSample } from '@/utils/exerciseTrend'
 import { useActiveWorkout } from '@/utils/useActiveWorkout'
 import { usePagination } from '@/utils/usePagination'
 import { useLeave } from '@/utils/useLeave'
 import styles from './ViewExercise.module.css'
-
-// More points than a chart this size can show, and every one past them costs
-// time without changing the shape.
-const maxChartPoints = 60
 
 /** One exercise: how it has trended, and every set ever logged against it. */
 export const ViewExercise = () => {
@@ -239,7 +234,7 @@ export const ViewExercise = () => {
       {sets.length > 0 && (
         <section className={styles.chartCard}>
           <h2 className={styles.chartTitle}>{t('exercise.trend')}</h2>
-          <ExerciseChart sets={downSample(sets, maxChartPoints)} exercise={exercise} />
+          <ExerciseChart sets={sets} exercise={exercise} />
         </section>
       )}
 
