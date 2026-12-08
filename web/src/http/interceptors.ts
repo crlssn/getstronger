@@ -27,6 +27,7 @@ export const retryUnauthenticated: Interceptor = (next) => async (req) => {
   if (req.stream || req.method === AuthService.method.refreshToken) return next(req)
   if (!selectAuthorised(useAuthStore.getState())) return next(req)
 
+  const sentToken = useAuthStore.getState().accessToken
   try {
     return await next(req)
   } catch (error) {
@@ -35,6 +36,17 @@ export const retryUnauthenticated: Interceptor = (next) => async (req) => {
     await refreshAccessTokenOrLogout()
     // A failed refresh has already logged the user out and redirected them.
     if (!selectAuthorised(useAuthStore.getState())) throw error
+    // The refresh failed without ending the session, e.g. on the network.
+    // Replaying with the expired token would read as a dead session and log out.
+    if (useAuthStore.getState().accessToken === sentToken) {
+      throw new ConnectError(
+        'access token refresh failed',
+        Code.Unavailable,
+        undefined,
+        undefined,
+        error,
+      )
+    }
 
     return next(req)
   }
