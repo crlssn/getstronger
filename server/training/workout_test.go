@@ -83,6 +83,18 @@ func TestWeekOfStartsOnMonday(t *testing.T) {
 	}
 }
 
+// Sunday evening in New York is already Monday in UTC, and still last week to
+// the athlete.
+func TestWeekOfStartsAtTheMomentsOwnMidnight(t *testing.T) {
+	t.Parallel()
+
+	newYork := time.FixedZone("", -5*60*60)
+	sundayEvening := time.Date(2026, time.December, 6, 21, 30, 0, 0, newYork)
+
+	start := training.WeekOf(sundayEvening).Start()
+	require.True(t, start.Equal(time.Date(2026, time.November, 30, 5, 0, 0, 0, time.UTC)), "start %s", start)
+}
+
 func TestWeekSummarise(t *testing.T) {
 	t.Parallel()
 

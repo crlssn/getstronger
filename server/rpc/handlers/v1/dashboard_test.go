@@ -150,6 +150,46 @@ func (s *dashboardSuite) TestThisWeekCountsOnlyWorkoutsFinishedSinceMonday() {
 	s.Require().Len(msg.GetRecentWorkouts(), 2, "recent workouts are not limited to the current week")
 }
 
+// The week starts at the athlete's Monday midnight, which is never UTC's for an
+// athlete five hours behind it: one of the two boundaries always sits between
+// the other and now, so the probes on either side of both tell them apart.
+func (s *dashboardSuite) TestThisWeekStartsAtTheAthletesMidnight() {
+	ctx, user := s.athlete()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+
+	const offsetMinutes = -5 * 60
+	now := time.Now()
+	// In UTC because finished_at keeps no zone: a local wall clock would be stored as UTC.
+	localStart := training.WeekOf(now.In(time.FixedZone("", offsetMinutes*60))).Start().UTC()
+	utcStart := training.WeekOf(now.UTC()).Start()
+
+	var want int32
+	for _, finishedAt := range []time.Time{
+		localStart.Add(-time.Minute), localStart,
+		utcStart.Add(-time.Minute), utcStart,
+	} {
+		workout := s.factory.NewWorkout(
+			factory.WorkoutUserID(user.ID),
+			factory.WorkoutStartedAt(finishedAt.Add(-time.Hour)),
+			factory.WorkoutFinishedAt(finishedAt),
+		)
+		s.factory.NewSet(
+			factory.SetUserID(user.ID),
+			factory.SetWorkoutID(workout.ID),
+			factory.SetExerciseID(exercise.ID),
+		)
+		if !finishedAt.Before(localStart) {
+			want++
+		}
+	}
+
+	res, err := s.handler.GetDashboard(ctx, connect.NewRequest(&apiv1.GetDashboardRequest{
+		UtcOffsetMinutes: offsetMinutes,
+	}))
+	s.Require().NoError(err)
+	s.Require().Equal(want, res.Msg.GetWorkoutsThisWeek())
+}
+
 func (s *dashboardSuite) TestWorkoutCountAndRecordsAreLifetimeTotals() {
 	ctx, user := s.athlete()
 	exercises := []*models.Exercise{

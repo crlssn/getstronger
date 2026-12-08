@@ -728,8 +728,11 @@ type GetDashboardRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Optional: the empty string asks for whichever routine comes next.
 	PreferredRoutineId string `protobuf:"bytes,1,opt,name=preferred_routine_id,json=preferredRoutineId,proto3" json:"preferred_routine_id,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// How far the athlete's clock runs ahead of UTC, in minutes, so the week's
+	// totals start at their own Monday midnight. Zero, or absent, means UTC.
+	UtcOffsetMinutes int32 `protobuf:"varint,2,opt,name=utc_offset_minutes,json=utcOffsetMinutes,proto3" json:"utc_offset_minutes,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetDashboardRequest) Reset() {
@@ -767,6 +770,13 @@ func (x *GetDashboardRequest) GetPreferredRoutineId() string {
 		return x.PreferredRoutineId
 	}
 	return ""
+}
+
+func (x *GetDashboardRequest) GetUtcOffsetMinutes() int32 {
+	if x != nil {
+		return x.UtcOffsetMinutes
+	}
+	return 0
 }
 
 type GetDashboardResponse struct {
@@ -1987,9 +1997,10 @@ const file_api_v1_routine_service_proto_rawDesc = "" +
 	"\n" +
 	"routine_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\troutineId\x124\n" +
 	"\fexercise_ids\x18\x02 \x03(\tB\x11\xbaH\x0e\x92\x01\v\b\x01\x10d\"\x05r\x03\xb0\x01\x01R\vexerciseIds\"\x1d\n" +
-	"\x1bUpdateExerciseOrderResponse\"T\n" +
+	"\x1bUpdateExerciseOrderResponse\"\x97\x01\n" +
 	"\x13GetDashboardRequest\x12=\n" +
-	"\x14preferred_routine_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x12preferredRoutineId\"\xc7\x03\n" +
+	"\x14preferred_routine_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x12preferredRoutineId\x12A\n" +
+	"\x12utc_offset_minutes\x18\x02 \x01(\x05B\x13\xbaH\x10\x1a\x0e\x18\xc8\x06(\xb0\xfa\xff\xff\xff\xff\xff\xff\xff\x01R\x10utcOffsetMinutes\"\xc7\x03\n" +
 	"\x14GetDashboardResponse\x122\n" +
 	"\fnext_routine\x18\x01 \x01(\v2\x0f.api.v1.RoutineR\vnextRoutine\x12+\n" +
 	"\broutines\x18\x02 \x03(\v2\x0f.api.v1.RoutineR\broutines\x12,\n" +

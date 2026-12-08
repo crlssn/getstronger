@@ -88,6 +88,12 @@ message GetDashboardRequest {
     (buf.validate.field).string.uuid = true,
     (buf.validate.field).ignore = IGNORE_IF_UNPOPULATED
   ];
+  // How far the athlete's clock runs ahead of UTC, in minutes, so the week's
+  // totals start at their own Monday midnight. Zero, or absent, means UTC.
+  int32 utc_offset_minutes = 2 [(buf.validate.field).int32 = {
+    gte: -720
+    lte: 840
+  }];
 }
 
 message GetDashboardResponse {
