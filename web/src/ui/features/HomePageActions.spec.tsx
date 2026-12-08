@@ -166,6 +166,18 @@ describe('HomePageActions', () => {
     expect(screen.queryByRole('link', { name: /Something else/ })).not.toBeInTheDocument()
   })
 
+  // A plan of one routine says "1 routine", not "1 routines".
+  test('counts a plan’s routines in the singular', async () => {
+    withResults()
+    renderOpen()
+
+    await userEvent.type(field(), 'push')
+    await settle()
+
+    const plan = await screen.findByRole('link', { name: /Push pull legs/ })
+    expect(within(plan).getByText('1 routine')).toBeInTheDocument()
+  })
+
   test('says so when nothing matched', async () => {
     renderOpen()
 
