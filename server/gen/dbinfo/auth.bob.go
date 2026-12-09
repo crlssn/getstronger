@@ -124,6 +124,23 @@ var Auths = Table[
 			Where:         "",
 			Include:       []string{},
 		},
+		AuthRefreshTokenKey: index{
+			Type: "btree",
+			Name: "auth_refresh_token_key",
+			Columns: []indexColumn{
+				{
+					Name:         "refresh_token",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+			},
+			Unique:        true,
+			Comment:       "",
+			NullsFirst:    []bool{false},
+			NullsDistinct: false,
+			Where:         "",
+			Include:       []string{},
+		},
 		IdxAuthEmailLower: index{
 			Type: "btree",
 			Name: "idx_auth_email_lower",
@@ -171,13 +188,14 @@ func (c authColumns) AsSlice() []column {
 }
 
 type authIndexes struct {
-	AuthPkey          index
-	IdxAuthEmailLower index
+	AuthPkey            index
+	AuthRefreshTokenKey index
+	IdxAuthEmailLower   index
 }
 
 func (i authIndexes) AsSlice() []index {
 	return []index{
-		i.AuthPkey, i.IdxAuthEmailLower,
+		i.AuthPkey, i.AuthRefreshTokenKey, i.IdxAuthEmailLower,
 	}
 }
 
