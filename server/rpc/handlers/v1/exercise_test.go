@@ -828,7 +828,9 @@ func (s *exerciseSuite) TestListExercises() { //nolint:maintidx
 				},
 			},
 			init: func(t test) context.Context {
-				user := s.factory.NewUser(factory.UserID(factory.UUID(0)))
+				// A user of its own: TestGetPersonalBests leaves exercises on UUID(0)
+				// stamped with the clock, which can sort ahead of this page.
+				user := s.factory.NewUser()
 
 				s.factory.NewExercise(
 					factory.ExerciseUserID(user.ID),
@@ -873,16 +875,14 @@ func (s *exerciseSuite) TestListExercises() { //nolint:maintidx
 				res: &v1.ListExercisesResponse{
 					Exercises: []*v1.Exercise{
 						{
-							Id:     uuid.Must(uuid.NewV4()).String(),
-							UserId: factory.UUID(0).String(),
-							Name:   gofakeit.Name(),
-							Tags:   []string{gofakeit.Word()},
+							Id:   uuid.Must(uuid.NewV4()).String(),
+							Name: gofakeit.Name(),
+							Tags: []string{gofakeit.Word()},
 						},
 						{
-							Id:     uuid.Must(uuid.NewV4()).String(),
-							UserId: factory.UUID(0).String(),
-							Name:   gofakeit.Name(),
-							Tags:   []string{gofakeit.Word()},
+							Id:   uuid.Must(uuid.NewV4()).String(),
+							Name: gofakeit.Name(),
+							Tags: []string{gofakeit.Word()},
 						},
 					},
 					Pagination: &v1.PaginationResponse{},
