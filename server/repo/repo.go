@@ -152,7 +152,7 @@ func nullIfEmpty(v string) omitnull.Val[string] {
 func (r *Repo) CreateAuth(ctx context.Context, email, password string) (*account.Auth, error) {
 	address := account.NormalizeEmailAddress(email)
 	exists, err := models.Auths.Query(
-		models.SelectWhere.Auths.Email.EQ(address),
+		authEmailIs(address),
 	).Exists(ctx, r.bobExec())
 	if err != nil {
 		return nil, fmt.Errorf("email exists check: %w", err)
@@ -258,7 +258,7 @@ const unmatchableHash = "$2a$10$sK44yiS/oOhlzCNmn65OM.jUuFbAy3IGA0JABRo6MIlVMdVm
 
 func (r *Repo) CompareEmailAndPassword(ctx context.Context, email, password string) error {
 	auth, err := models.Auths.Query(
-		models.SelectWhere.Auths.Email.EQ(account.NormalizeEmailAddress(email)),
+		authEmailIs(account.NormalizeEmailAddress(email)),
 	).One(ctx, r.bobExec())
 	if err != nil {
 		// Deliberately discarded: the comparison exists to spend the time, and
@@ -1940,8 +1940,14 @@ type GetAuthOpt func() bob.Mod[*dialect.SelectQuery]
 
 func GetAuthByEmail(email string) GetAuthOpt {
 	return func() bob.Mod[*dialect.SelectQuery] {
-		return models.SelectWhere.Auths.Email.EQ(account.NormalizeEmailAddress(email))
+		return authEmailIs(account.NormalizeEmailAddress(email))
 	}
+}
+
+// authEmailIs matches a normalised address through lower(email), the only form
+// of the column an index covers (idx_auth_email_lower).
+func authEmailIs(address string) bob.Mod[*dialect.SelectQuery] {
+	return sm.Where(psql.F("lower", models.Auths.Columns.Email)().EQ(psql.Arg(address)))
 }
 
 func GetAuthByEmailToken(token uuid.UUID) GetAuthOpt {

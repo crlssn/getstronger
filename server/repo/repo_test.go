@@ -358,7 +358,7 @@ func (s *repoSuite) TestUpdateAuth() {
 			init: func(t *test) {
 				t.expected.auth = s.factory.NewAuth(
 					factory.AuthID(t.authID),
-					factory.AuthRefreshToken("refresh_token"),
+					factory.AuthRefreshToken("refresh_token_to_delete"),
 				)
 				t.expected.auth.RefreshToken = null.Val[string]{}
 				t.expected.auth.PasswordResetTokenValidUntil = null.Val[time.Time]{}
