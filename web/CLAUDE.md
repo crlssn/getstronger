@@ -121,9 +121,9 @@ which is the context every screen has in the real app.
 — that is what `utils/appendPage.ts` exists for, and it is what caught a page of
 results being appended twice.
 
-Coverage is reported by `mise run test:web:coverage` and enforced in
-CI; it sits above 95% statements. `src/proto`, `src/main.tsx` and the specs are
-excluded.
+Coverage is reported by `mise run test:web:coverage`; no threshold enforces
+it, so keep it from falling. It sits above 95% statements. `src/proto`,
+`src/main.tsx` and the specs are excluded.
 
 ## The end-to-end suite
 

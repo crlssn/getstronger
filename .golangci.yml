@@ -35,6 +35,7 @@ linters:
             - "**/server/training/**"
             - "**/server/account/**"
             - "**/server/notification/**"
+            - "**/server/pubsub/events/**"
           deny:
             - pkg: database/sql
               desc: the domain does not read or write rows; let the store run the query and pass the result in
