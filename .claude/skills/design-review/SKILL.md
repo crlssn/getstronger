@@ -40,7 +40,7 @@ description: Look at the GetStronger app instead of reasoning about its markup â
   and the difference, and appends a before, after and difference table to the
   body naming both sets, replacing an earlier block rather than adding a second
   one. A cloud session cannot photograph: it adds the `screenshots` label to
-  the pull request instead, through the GitHub MCP tools, and CI appends the
+  the pull request instead, through `gh api`, and CI appends the
   same block. Publish a folder of the set as it is with
   `--path web/screenshots/<ref>/active`; anything outside `web/screenshots/` is
   refused.

@@ -7,8 +7,10 @@ developer machine.
 
 What changes for an agent running here, against the rules in `CLAUDE.md`:
 
-- **There is no `gh`.** Use the GitHub MCP tools for pull requests, labels,
-  issues and dependencies.
+- **Only `gh api` works.** `gh` is installed, but GitHub GraphQL is refused,
+  so porcelain such as `gh pr` and `gh issue` fails. Use `gh api` (REST) for
+  pull requests, labels, issues and dependencies; the GitHub MCP server is
+  retired.
 - **`mise` can fail for the first half hour.** Every `mise run` installs the
   whole toolset first, and GitHub rate-limits the lookups; the 403s clear on
   their own. Retry before concluding a tool is out of reach, and meanwhile
@@ -17,14 +19,15 @@ What changes for an agent running here, against the rules in `CLAUDE.md`:
   Say so in the pull request rather than skipping it silently.
 - **Nothing can photograph the app.** Add the `screenshots` label to the pull
   request and CI appends the before/after images.
-- **`mise run pr:create` needs `gh`.** Push the branch, then dispatch
-  `pr.open.yml` on it through the GitHub MCP tools, with the `title`, `body`
-  and `base` inputs; the workflow opens the pull request as the app.
+- **`mise run pr:create` needs `gh` porcelain.** Push the branch, then
+  dispatch `pr.open.yml` on it with `gh api`
+  (`repos/crlssn/getstronger/actions/workflows/pr.open.yml/dispatches`),
+  with the `title`, `body` and `base` inputs; the workflow opens the pull
+  request as the app.
 
 The rest of this file is for whoever maintains the environment: what the image
 gives us, what it does not, and the setup script that closes the gap. Everything here was observed in
-run `cse_01JfKwBKUTNFftWL1iB2dL7X`, not read off the documentation, which is
-wrong about `gh`.
+run `cse_01JfKwBKUTNFftWL1iB2dL7X`, not read off the documentation.
 
 ## What the image already has
 
@@ -45,8 +48,8 @@ suites run here: `go test ./...` came back clean over 36 packages in run
 ## What it does not have
 
 - **`mise`**, which every rule in this repository is written in terms of.
-- **`gh`.** The documentation's table lists it; the image does not have it.
-  Anything reaching for `gh` needs the GitHub MCP tools instead.
+- **GitHub GraphQL.** `gh` is installed and `gh api` (REST) works, but
+  GraphQL is refused, so `gh pr`, `gh issue` and the other porcelain fail.
 - **A bun that reads our lockfile.** The image's 1.3.11 rejects the root
   `bun.lock` — `lockfileVersion: 2` against `web/bun.lock`'s 3 — so the setup
   script installs the pinned 1.4.0 from npm.
@@ -63,8 +66,8 @@ photographs the branch it targets and then the branch itself on a runner, and
 appends the before/after block to the body. The label comes off when the run
 finishes, so labelling it again asks for another set after a further push.
 
-There is no `gh` here, so the label goes on through the GitHub MCP tools rather
-than `gh pr edit --add-label`.
+`gh pr edit --add-label` needs GraphQL, so the label goes on through `gh api`
+(`repos/crlssn/getstronger/issues/<n>/labels`).
 
 ## What the network allows
 
@@ -192,7 +195,7 @@ docker pull postgres:16.4-alpine &
 # here, and every one of them is a Go program, so they come through
 # proxy.golang.org instead — the one host the agent proxy never touches.
 for tool in \
-  github.com/bufbuild/buf/cmd/buf@v1.72.0 \
+  github.com/bufbuild/buf/cmd/buf@v1.50.0 \
   github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2 \
   mvdan.cc/gofumpt@v0.10.0 \
   golang.org/x/tools/cmd/goimports@v0.48.0 \

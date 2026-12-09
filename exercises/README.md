@@ -107,10 +107,13 @@ Tags fall into four kinds, and an entry usually carries one of each:
 
 - **Group** — the file it is in, and the tag it leads with.
 - **Muscle** — what it trains, finer than the group.
-- **Pattern** — squat, hinge, lunge, push, pull, carry. Coverage is measured
-  across these, so an entry that is one of them says so.
+- **Pattern** — squat, hinge, lunge, horizontal and vertical push and pull,
+  carry, rotation, and the anti-extension, anti-lateral-flexion and
+  anti-rotation holds. Coverage is measured across these, so an entry that is
+  one of them says so.
 - **Quality** — how it is trained, where that changes what it is for:
-  `compound`, `unilateral`, `isometric`, `plyometric`, `olympic`.
+  `bodyweight`, `compound`, `conditioning`, `isolation`, `isometric`,
+  `olympic`, `plyometric`, `unilateral`.
 
 ## Adding to it
 
