@@ -4,8 +4,9 @@ import type { MessageInitShape } from '@bufbuild/protobuf'
 
 import { create, toJson } from '@bufbuild/protobuf'
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { DateTime } from 'luxon'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -514,6 +515,34 @@ describe('EditWorkout', () => {
     expect(
       mocked.updateWorkout.mock.calls[0]?.[0]?.exerciseSets.map((set) => set.exercise?.id),
     ).toEqual(['bench', 'row'])
+  })
+
+  // Enter submits the form without leaving the field, so a time committed on
+  // blur was saved as the old one under a toast saying it was updated.
+  test.each([
+    ['Start time', 'startedAt', '2026-08-14T08:15'],
+    ['End time', 'finishedAt', '2026-08-14T12:45'],
+  ] as const)('saves an edited %s when Enter submits it', async (label, field, value) => {
+    render()
+
+    const input = await screen.findByLabelText(label)
+    fireEvent.change(input, { target: { value } })
+    await userEvent.type(input, '{Enter}')
+
+    await waitFor(() => expect(mocked.updateWorkout).toHaveBeenCalled())
+    const saved = mocked.updateWorkout.mock.calls[0]?.[0]
+    expect(saved?.[field]).toEqual(timestampFromDate(DateTime.fromISO(value).toJSDate()))
+    expect(await screen.findByText('workout')).toBeInTheDocument()
+  })
+
+  test('saves the edited note', async () => {
+    render()
+
+    await userEvent.type(await screen.findByLabelText('Note'), 'Felt strong')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(mocked.updateWorkout).toHaveBeenCalled())
+    expect(mocked.updateWorkout.mock.calls[0]?.[0]?.note).toBe('Felt strong')
   })
 })
 

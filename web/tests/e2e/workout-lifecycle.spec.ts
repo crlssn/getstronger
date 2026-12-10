@@ -1033,6 +1033,36 @@ test.describe('planned workouts and history', () => {
     await expect(squatBlockRow).toContainText(`${setsBefore} sets`)
   })
 
+  // Enter submits the form without leaving the field, and the time used to be
+  // taken only on leaving it: the save sent the old time under "Workout
+  // updated".
+  test('saves a start time committed with Enter @mutation', async ({ page }) => {
+    await page.goto('/profile')
+    await page.getByRole('link', { name: /Public profile/ }).click()
+    await page.getByRole('link', { name: 'View Full Body Circuit workout details' }).first().click()
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+    const workoutUrl = page.url()
+
+    await page.goto(`${workoutUrl}/edit`)
+    const startTime = page.getByLabel('Start time', { exact: true })
+    await expect(startTime).not.toHaveValue('')
+
+    // Fifteen minutes earlier keeps the start before the end, whatever the seed
+    // put there. Shifted as wall-clock text, so no time zone enters into it.
+    const [date = '', time = ''] = (await startTime.inputValue()).split('T')
+    const earlier = new Date(`${date}T${time}:00Z`)
+    earlier.setUTCMinutes(earlier.getUTCMinutes() - 15)
+    const edited = earlier.toISOString().slice(0, 16)
+
+    await startTime.fill(edited)
+    await startTime.press('Enter')
+    await expect(page.getByRole('status')).toContainText('Workout updated')
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+
+    await page.goto(`${workoutUrl}/edit`)
+    await expect(page.getByLabel('Start time', { exact: true })).toHaveValue(edited)
+  })
+
   // A circuit recorded on a phone comes back on the web as its route: every
   // interval's time and distance, one colour per exercise across all the
   // rounds, and the totals in whichever unit the athlete prefers.
