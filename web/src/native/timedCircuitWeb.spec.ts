@@ -440,6 +440,45 @@ describe('the browser recorder', () => {
     expect(recording?.points).toHaveLength(7)
   })
 
+  /** Loads the recorder afresh, as a reload of the page does. */
+  const reload = async () => {
+    vi.resetModules()
+    return (await import('./timedCircuitWeb')).TimedCircuitWeb
+  }
+
+  it('ends a recording the page was closed on at its last checkpoint', async () => {
+    await circuit([interval('Hard', 600)], 0)
+    await runTo(30)
+
+    // The page is gone for a minute, and nothing it held in memory survives.
+    vi.setSystemTime(1_090_000)
+    const reloaded = await reload()
+
+    const { recording } = await reloaded.read({ key: 'athlete' })
+    expect(recording?.interrupted).toBe(true)
+    expect(recording?.endedAt).toBe(1_030_000)
+  })
+
+  it('drops a stored recording it cannot read', async () => {
+    localStorage.setItem('getstronger:timed-circuit', '{not json')
+    const reloaded = await reload()
+
+    expect(await reloaded.read({ key: 'athlete' })).toEqual({})
+    expect(localStorage.getItem('getstronger:timed-circuit')).toBeNull()
+  })
+
+  it('ends a session still open after a day, as interrupted', async () => {
+    const started = open()
+    watchers[0].success(fix(1_000_000, 0))
+    await started
+
+    const day = 24 * 60 * 60 * 1000
+    vi.setSystemTime(1_000_000 + day)
+    const { recording } = await TimedCircuitWeb.read({ key: 'athlete' })
+    expect(recording?.interrupted).toBe(true)
+    expect(recording?.endedAt).toBe(1_000_000 + day)
+  })
+
   it('never lets go of a pause the athlete opened by hand', async () => {
     const started = open(true)
     watchers[0].success(fix(1_000_000, 0, 5))
