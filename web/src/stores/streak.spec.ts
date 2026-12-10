@@ -20,6 +20,22 @@ const friday = 1_786_662_000n
 const thursday = 1_786_575_600n
 const weekBefore = 1_786_057_200n
 
+const week = 7n * 24n * 60n * 60n
+
+// One workout in each of `count` consecutive weeks, starting `from` weeks
+// before this one.
+const weeklyWorkouts = (from: number, count: number) =>
+  Array.from({ length: count }, (_, i) => finishedAt(friday - BigInt(from + i) * week))
+
+const pageOf = (
+  workouts: Array<{ finishedAt: { seconds: bigint } }>,
+  nextPageToken: Uint8Array,
+) => ({ pagination: { nextPageToken }, workouts }) as never
+
+const tokenFor = (page: number) => new Uint8Array([page])
+
+const requestedTokens = () => listWorkoutsMock.mock.calls.map(([, token]) => token)
+
 describe('streak store', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -120,5 +136,45 @@ describe('streak store', () => {
     await store().load()
 
     expect(listWorkoutsMock).not.toHaveBeenCalled()
+  })
+
+  test('follows the page token across pages', async () => {
+    listWorkoutsMock
+      .mockResolvedValueOnce(pageOf(weeklyWorkouts(0, 25), tokenFor(1)))
+      .mockResolvedValueOnce(onePageOf(weeklyWorkouts(25, 5)))
+
+    await store().load()
+
+    expect(requestedTokens()).toEqual([new Uint8Array(0), tokenFor(1)])
+    expect(store().streak).toBe(30)
+  })
+
+  // A gap two weeks back settles the streak; older pages cannot change it.
+  test('stops paging once the streak breaks inside the fetched range', async () => {
+    listWorkoutsMock.mockResolvedValue(
+      pageOf([...weeklyWorkouts(0, 1), ...weeklyWorkouts(2, 24)], tokenFor(1)),
+    )
+
+    await store().load()
+
+    expect(listWorkoutsMock).toHaveBeenCalledTimes(1)
+    expect(store().streak).toBe(1)
+    expect(store().failed).toBe(false)
+  })
+
+  test('requests no more than twelve pages while a token keeps coming back', async () => {
+    let page = 0
+    listWorkoutsMock.mockImplementation(() => {
+      page += 1
+      return Promise.resolve(pageOf(weeklyWorkouts((page - 1) * 25, 25), tokenFor(page)))
+    })
+
+    await store().load()
+
+    expect(listWorkoutsMock).toHaveBeenCalledTimes(12)
+    expect(requestedTokens().slice(1)).toEqual(
+      Array.from({ length: 11 }, (_, i) => tokenFor(i + 1)),
+    )
+    expect(store().streak).toBe(12 * 25)
   })
 })
