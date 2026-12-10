@@ -27,10 +27,8 @@ const week = 7n * 24n * 60n * 60n
 const weeklyWorkouts = (from: number, count: number) =>
   Array.from({ length: count }, (_, i) => finishedAt(friday - BigInt(from + i) * week))
 
-const pageOf = (
-  workouts: Array<{ finishedAt: { seconds: bigint } }>,
-  nextPageToken: Uint8Array,
-) => ({ pagination: { nextPageToken }, workouts }) as never
+const pageOf = (workouts: Array<{ finishedAt: { seconds: bigint } }>, nextPageToken: Uint8Array) =>
+  ({ pagination: { nextPageToken }, workouts }) as never
 
 const tokenFor = (page: number) => new Uint8Array([page])
 
