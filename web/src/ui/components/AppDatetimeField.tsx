@@ -9,10 +9,11 @@ import styles from './AppDatetimeField.module.css'
 interface Props {
   /** The field's accessible name — the native input has no visible label. */
   label: string
-  /** The committed value, in datetime-local form ("2026-08-28T20:42"). */
+  /** The current value, in datetime-local form ("2026-08-28T20:42"). */
   model: string
   required?: boolean
   className?: string
+  /** Called with each change that parses as a moment. */
   onUpdate: (value: string) => void
 }
 
@@ -54,8 +55,12 @@ export const AppDatetimeField = ({ label, model, required, className, onUpdate }
         required={required}
         type="datetime-local"
         value={value}
-        onChange={(event) => setValue(event.target.value)}
-        onBlur={() => onUpdate(value)}
+        onChange={(event) => {
+          const next = event.target.value
+          setValue(next)
+          // Reported as it changes, not on blur: Enter submits a form without one.
+          if (DateTime.fromISO(next).isValid) onUpdate(next)
+        }}
       />
     </div>
   )
