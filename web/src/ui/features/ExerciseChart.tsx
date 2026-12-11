@@ -36,6 +36,8 @@ import styles from './ExerciseChart.module.css'
 
 ChartJS.register(Tooltip, LineElement, CategoryScale, LinearScale, Filler, PointElement)
 
+const maxTicks = 6
+
 interface Props {
   sets: Set[]
   exercise: Pick<Exercise, 'metrics'>
@@ -152,19 +154,25 @@ export const ExerciseChart = ({ sets, exercise }: Props) => {
       // the y axis says nothing: one baseline hairline is all the scaffolding.
       x: {
         // Several sets can share a day, and a day printed twice reads as a
-        // mistake: only a label's first point keeps its tick.
+        // mistake: only a label's first point keeps its tick. Chart.js thins
+        // only evenly spaced ticks, so a tick also keeps an even share of the
+        // axis from the one before, or two dates print on top of each other.
         afterBuildTicks: (axis) => {
           const seen = new Set<string>()
+          const gap = Math.ceil(axis.ticks.length / maxTicks)
+          let previous = -Infinity
           axis.ticks = axis.ticks.filter((tick) => {
             const label = axis.getLabelForValue(tick.value)
             if (seen.has(label)) return false
             seen.add(label)
+            if (tick.value - previous < gap) return false
+            previous = tick.value
             return true
           })
         },
         border: { color: borderColor() },
         grid: { display: false },
-        ticks: { color: subtleColor(), maxRotation: 0, maxTicksLimit: 6 },
+        ticks: { color: subtleColor(), maxRotation: 0, maxTicksLimit: maxTicks },
       },
       y: {
         beginAtZero: false,
