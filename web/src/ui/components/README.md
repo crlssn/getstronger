@@ -298,7 +298,9 @@ room it gives up.
 
 A row too wide for its container scrolls, and the edge still hiding an option
 fades out. Without the fade a cut-off label — "Distance × time | Re…" — reads
-as a rendering fault rather than as something to swipe.
+as a rendering fault rather than as something to swipe. The selected option is
+scrolled into view on mount and whenever the selection or route changes, so a
+fourth tab past the edge is never chosen out of sight.
 
 ### `<DropdownButton>`
 

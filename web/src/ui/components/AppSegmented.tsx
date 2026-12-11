@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 
 import { useRef } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 
 import { haptic } from '@/native/haptics'
 import { cn } from '@/ui/cn'
 import { useOverflowEdges } from '@/utils/useOverflowEdges'
+import { useSelectedInView } from '@/utils/useSelectedInView'
 import styles from './AppSegmented.module.css'
 
 /**
@@ -60,6 +61,7 @@ export const AppSegmented = <T,>({
 }: Props<T>): ReactNode => {
   const track = useRef<HTMLDivElement>(null)
   const edges = useOverflowEdges(track)
+  useSelectedInView(track, value)
 
   return (
     <div
@@ -112,6 +114,7 @@ interface NavProps {
 export const AppSegmentedNav = ({ label, links, className }: NavProps) => {
   const track = useRef<HTMLElement>(null)
   const edges = useOverflowEdges(track)
+  useSelectedInView(track, useLocation().pathname)
 
   return (
     <nav
