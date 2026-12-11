@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { ChartData } from 'chart.js'
+import type { ChartData, ChartOptions, Scale } from 'chart.js'
 
 import { create } from '@bufbuild/protobuf'
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
@@ -10,14 +10,27 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 // Chart.js draws to a canvas jsdom does not implement, so the chart reports the
 // series it was handed instead of painting it.
+// It also runs the x axis's tick filter over a tick per point, and reports
+// the labels that survive.
 vi.mock('react-chartjs-2', () => ({
-  Line: (props: { data: ChartData<'line'> } & { 'aria-label'?: string }) => (
-    <div
-      role="img"
-      aria-label={props['aria-label']}
-      data-values={JSON.stringify(props.data.datasets[0]?.data)}
-    />
-  ),
+  Line: (
+    props: { data: ChartData<'line'>; options: ChartOptions<'line'> } & { 'aria-label'?: string },
+  ) => {
+    const labels = (props.data.labels ?? []) as string[]
+    const axis = {
+      ticks: labels.map((_, value) => ({ value })),
+      getLabelForValue: (value: number) => labels[value],
+    } as unknown as Scale
+    props.options.scales?.x?.afterBuildTicks?.(axis)
+    return (
+      <div
+        role="img"
+        aria-label={props['aria-label']}
+        data-values={JSON.stringify(props.data.datasets[0]?.data)}
+        data-ticks={JSON.stringify(axis.ticks.map((tick) => tick.value))}
+      />
+    )
+  },
 }))
 
 import { DistanceUnit, ExerciseMetric, SetSchema, WeightUnit } from '@/proto/api/v1/shared_pb'
@@ -47,6 +60,15 @@ const set = (createdAt: string, fields: SetFields = {}) =>
     metadata: { createdAt: timestampFromDate(new Date(createdAt)) },
   })
 
+// A day of `count` runs, five minutes apart.
+const run = (day: string, count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    set(`2026-12-${day}T08:${String(i * 5).padStart(2, '0')}:00Z`, {
+      distance: 5,
+      durationSeconds: 1500,
+    }),
+  )
+
 const readsIn = (weightUnit: WeightUnit, distanceUnit: DistanceUnit) =>
   usePreferencesStore.setState({ weightUnit, distanceUnit })
 
@@ -65,6 +87,9 @@ const metrics = () =>
 
 const values = () =>
   JSON.parse(screen.getByRole('img').getAttribute('data-values') ?? '[]') as number[]
+
+const ticks = () =>
+  JSON.parse(screen.getByRole('img').getAttribute('data-ticks') ?? '[]') as number[]
 
 describe('ExerciseChart', () => {
   beforeEach(() => {
@@ -129,6 +154,23 @@ describe('ExerciseChart', () => {
     renderWithProviders(<ExerciseChart sets={intervals} exercise={cardio} />)
 
     expect(values()).toEqual([0.68, 0.74])
+  })
+
+  // Chart.js thins ticks only when they are evenly spaced, so a day of one set
+  // next to a day of intervals would print two dates on top of each other.
+  test('keeps no two day ticks closer than an even share of the axis', () => {
+    const sets = [...run('05', 2), ...run('08', 2), ...run('10', 10), ...run('11', 7)]
+    renderWithProviders(<ExerciseChart sets={sets} exercise={cardio} />)
+
+    // 21 points across at most six ticks leaves each at least four points.
+    expect(ticks()).toEqual([0, 4, 14])
+  })
+
+  test("never moves a dropped day's tick onto its later sets", () => {
+    const sets = [...run('05', 2), ...run('08', 3), ...run('10', 9), ...run('11', 7)]
+    renderWithProviders(<ExerciseChart sets={sets} exercise={cardio} />)
+
+    expect(ticks()).toEqual([0, 5, 14])
   })
 
   test('keeps a lift at one point per day', async () => {
