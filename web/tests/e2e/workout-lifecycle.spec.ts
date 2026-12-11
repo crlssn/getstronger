@@ -387,6 +387,36 @@ test.describe('quick workout lifecycle', () => {
     await expect(page.getByRole('cell', { name: /25\s*kg/ })).toBeVisible()
   })
 
+  test('moves from weight to reps without removing the set, wherever the reps field is tapped', async ({
+    page,
+  }) => {
+    await page.goto('/workouts/quick')
+    const exercise = await addFirstExercise(page)
+    const removeButtons = page.getByRole('button', { name: /^Remove set \d+$/ })
+    const setsBefore = await removeButtons.count()
+
+    const weight = page.getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true })
+    const reps = page.getByRole('textbox', { name: `${exercise} set 1 reps`, exact: true })
+    await weight.fill('60')
+
+    // Every point of the field, its right edge included, belongs to the field:
+    // the remove control the focused row reveals once sat over that corner.
+    for (const [across, down] of [
+      [0.98, 0.5],
+      [0.98, 0.05],
+      [0.75, 0.5],
+    ]) {
+      await weight.focus()
+      // Focusing scrolls the row clear of the session chrome, so measure after.
+      const box = await boxOf(reps)
+      await page.mouse.click(box.x + box.width * across, box.y + box.height * down)
+      await expect(reps).toBeFocused()
+    }
+
+    await expect(removeButtons).toHaveCount(setsBefore)
+    await expect(weight).toHaveValue('60')
+  })
+
   test('counts every logged workout on the profile @mutation', async ({ page }) => {
     // The dashboard sends a three-workout preview, and the seed already fills
     // it. A stat measured off that preview reads the same number forever.
