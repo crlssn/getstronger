@@ -123,12 +123,12 @@
 
 @media (max-width: 520px) {
   /* The remove column is paid for out of the fields' minimum, so two metrics
-     still fit a 360px phone without scrolling. */
+     still fit a 360px phone without scrolling. It stays a fingertip wide. */
   .setGrid {
     @apply gap-1.5;
     grid-template-columns:
       2.25rem minmax(4.5rem, max-content)
-      repeat(var(--metric-count), minmax(4.25rem, 1fr)) 2rem;
+      repeat(var(--metric-count), minmax(4rem, 1fr)) 2.75rem;
   }
   .setGrid.editing {
     grid-template-columns:

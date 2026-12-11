@@ -213,8 +213,11 @@ test.describe('the workout dock', () => {
       expect((await boxOf(input)).width).toBeGreaterThanOrEqual(previousBox.width)
     }
 
-    // The final column ends at the row's edge rather than leaving a gutter.
+    // The last field runs up to the remove control's column, which ends at the
+    // row's edge, rather than leaving a gutter between them.
     const lastInput = await boxOf(row.locator(':scope > input').last())
-    expect(lastInput.x + lastInput.width).toBeGreaterThanOrEqual(rowBox.x + rowBox.width - 4)
+    const removeBox = await boxOf(page.getByRole('button', { name: 'Remove set 1' }))
+    expect(lastInput.x + lastInput.width).toBeGreaterThanOrEqual(removeBox.x - 8)
+    expect(removeBox.x + removeBox.width).toBeGreaterThanOrEqual(rowBox.x + rowBox.width - 4)
   })
 })

@@ -401,9 +401,11 @@ test.describe('quick workout lifecycle', () => {
 
     // Every point of the field, its right edge included, belongs to the field:
     // the remove control the focused row reveals once sat over that corner.
+    // The corner points sit inside the field's rounded corner, not beyond it.
     for (const [across, down] of [
       [0.98, 0.5],
-      [0.98, 0.05],
+      [0.98, 0.3],
+      [0.88, 0.05],
       [0.75, 0.5],
     ]) {
       await weight.focus()
