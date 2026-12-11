@@ -30,6 +30,9 @@ describe('PrivacyPolicy', () => {
     renderWithProviders(<PrivacyPolicy />, { route: '/privacy' })
 
     expect(screen.getByText(/Delete account/)).toBeInTheDocument()
-    expect(screen.getByText(/privacy@getstronger\.studio/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'privacy@getstronger.studio' })).toHaveAttribute(
+      'href',
+      'mailto:privacy@getstronger.studio',
+    )
   })
 })

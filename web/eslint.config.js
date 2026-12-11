@@ -8,6 +8,20 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
+// Inside the native app a bare anchor to another origin navigates the WebView
+// itself away, with no browser chrome and no way back. Every link that leaves
+// the app goes through <AppExternalLink>, which opens it natively instead.
+const absoluteHref = '/^(https?:|mailto:|tel:|\\/\\/)/i'
+const externalHrefMessage =
+  'An absolute href navigates the native app away from itself. Use <AppExternalLink> from @/ui/components.'
+const hrefOutsideTheComponent =
+  'JSXOpeningElement:not([name.name="AppExternalLink"]) > JSXAttribute[name.name="href"]'
+const externalHref = [
+  `${hrefOutsideTheComponent} > Literal[value=${absoluteHref}]`,
+  `${hrefOutsideTheComponent} > JSXExpressionContainer > Literal[value=${absoluteHref}]`,
+  `${hrefOutsideTheComponent} > JSXExpressionContainer > TemplateLiteral > TemplateElement:first-child[value.raw=${absoluteHref}]`,
+].map((selector) => ({ selector, message: externalHrefMessage }))
+
 // eslint-plugin-react is deliberately absent. Its recommended set is built
 // around prop-types and the pre-17 JSX runtime, both of which TypeScript and
 // the automatic runtime already cover; react-hooks is the rule set that still
@@ -82,6 +96,16 @@ export default tseslint.config(
     },
   },
 
+  // Everywhere, the design system included, except the one component that
+  // owns the native hand-off. The block below repeats the selectors because a
+  // later block's no-restricted-syntax replaces this one's rather than adding.
+  {
+    files: ['src/**/*.tsx'],
+    ignores: ['src/ui/components/AppExternalLink.tsx', '**/*.spec.tsx'],
+    name: 'app/external-links',
+    rules: { 'no-restricted-syntax': ['error', ...externalHref] },
+  },
+
   // The design system is a rule, not a suggestion: a screen that reaches for a
   // bare control is a screen inventing a fifth button style. `ui/components`
   // is where controls are allowed to be built, and everywhere else composes
@@ -114,13 +138,14 @@ export default tseslint.config(
         {
           selector: 'JSXOpeningElement[name.name="a"]',
           message:
-            'Use <AppButton type="link"> for a button that goes somewhere, or <AppListRow to> for a row that does. A link leaving the app disables this line with the reason.',
+            'Use <AppButton type="link"> for a button that goes somewhere, <AppListRow to> for a row that does, or <AppExternalLink> for a link that leaves the app.',
         },
         {
           selector: 'JSXOpeningElement[name.name="select"]',
           message:
             'The app has no select. Use <AppSegmented> for a few options, or add one to the design system.',
         },
+        ...externalHref,
       ],
     },
   },

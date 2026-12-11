@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next'
 
 import { brandName } from '@/brand'
+import { RichMessage } from '@/i18n/RichMessage'
 import { useAuthStore } from '@/stores/auth'
 import { AppButton } from '@/ui/components/AppButton'
+import { AppExternalLink } from '@/ui/components/AppExternalLink'
 import styles from './PolicyPage.module.css'
 import { privacyEmail } from './policyContact'
 
@@ -64,7 +66,16 @@ export const PrivacyPolicy = () => {
         <ul>
           <li>{t('privacy.rightsEdit')}</li>
           <li>{t('privacy.rightsDelete')}</li>
-          <li>{t('privacy.rightsContact', { email: privacyEmail })}</li>
+          <li>
+            <RichMessage
+              i18nKey="privacy.rightsContact"
+              nodes={{
+                email: (
+                  <AppExternalLink href={`mailto:${privacyEmail}`}>{privacyEmail}</AppExternalLink>
+                ),
+              }}
+            />
+          </li>
         </ul>
         <AppButton type="link" to="/delete-account" colour="secondary" size="sm" width="auto">
           {t('privacy.rightsDeleteLink')}

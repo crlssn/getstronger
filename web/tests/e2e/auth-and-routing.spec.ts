@@ -261,6 +261,10 @@ test.describe('guest authentication and routing', () => {
     await expect(page).toHaveURL(/\/privacy$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible()
     await expect(page.getByRole('heading', { level: 2, name: 'What we store' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'privacy@getstronger.studio' })).toHaveAttribute(
+      'href',
+      'mailto:privacy@getstronger.studio',
+    )
     await expectAccessible(page)
   })
 
