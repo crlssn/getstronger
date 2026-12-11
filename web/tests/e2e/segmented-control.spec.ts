@@ -92,6 +92,29 @@ test.describe('the public profile in Swedish', () => {
   })
 })
 
+// Followers is the fourth tab and sits past the edge of a 390px screen.
+test('keeps the selected profile tab on screen @responsive', async ({ page }) => {
+  await logIn(page)
+  await page.goto('/profile')
+  await page.getByRole('link', { name: /Public profile/ }).click()
+  await expect(page).toHaveURL(/\/users\//)
+
+  const tabs = page.getByRole('navigation', { name: /Profile sections/ })
+  const followers = tabs.getByRole('link', { name: 'Followers', exact: true })
+
+  const onScreen = async () => {
+    await expect(followers).toHaveAttribute('aria-current', 'page')
+    await expect(followers).toBeInViewport({ ratio: 1 })
+  }
+
+  await followers.click()
+  await expect(page).toHaveURL(/\/followers$/)
+  await onScreen()
+
+  await page.reload()
+  await onScreen()
+})
+
 test('keeps every segmented option above the tap-target floor', async ({ page }) => {
   await logIn(page)
   await page.goto('/settings/units')
