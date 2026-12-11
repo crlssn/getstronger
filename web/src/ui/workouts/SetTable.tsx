@@ -138,7 +138,7 @@ export const SetTable = ({
                 {previous ? formatExerciseSet(previous, exercise) : '—'}
               </span>
             ) : (
-              // Circled, not the bare minus the log row hides in its corner: in
+              // Circled, not the bare minus the log row hides at its end: in
               // a column of its own a plain dash reads as the "no previous
               // session" placeholder it sits exactly where.
               <AppIconButton
@@ -202,10 +202,10 @@ export const SetTable = ({
             })}
 
             {logging && (
-              /* eslint-disable-next-line no-restricted-syntax -- A 44px target
-                 that shows as a 24px disc in the row's corner. AppIconButton
-                 fills its whole square on hover, which here would put a fill
-                 over the field the disc sits on. */
+              /* eslint-disable-next-line no-restricted-syntax -- A row-tall
+                 target that shows as a 24px disc, revealed by the row's focus.
+                 AppIconButton fills its whole square on hover and has no way to
+                 keep the field's focus through the press. */
               <button
                 type="button"
                 className={styles.removeSet}

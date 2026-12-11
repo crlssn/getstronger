@@ -7,10 +7,11 @@
   @apply grid items-center gap-2 overflow-x-auto;
   /* The previous column sizes to its content and every spare pixel goes to the
      inputs being typed into, so the columns space evenly with no dead stretch
-     in the middle of the row. */
+     in the middle of the row. The last column is the remove control's, so it
+     never sits over a field. */
   grid-template-columns:
     2.25rem minmax(5.5rem, max-content)
-    repeat(var(--metric-count), minmax(4.25rem, 1fr));
+    repeat(var(--metric-count), minmax(4.25rem, 1fr)) 2.75rem;
 }
 
 .setGrid::-webkit-scrollbar {
@@ -92,16 +93,14 @@
   scroll-margin-top: 9rem;
 }
 
-/* The row is its own sideways scroller, so it clips what hangs off its edge:
-   overhanging by 8px drew the control as a half-circle over the field beside
-   it. The box is a fingertip; the disc in its corner is what you see. */
+/* A column of its own, the row's full height: pinned over the last field's
+   corner, it took the tap meant for that field and deleted the set. */
 .removeSet {
-  @apply pointer-events-none absolute right-0 top-0 grid size-11 items-start justify-items-end p-1 text-text-subtle opacity-0 transition hover:text-danger-strong focus-visible:ring-0 focus-visible:ring-offset-0;
+  @apply pointer-events-none grid min-h-11 self-stretch place-items-center text-text-subtle opacity-0 transition hover:text-danger-strong focus-visible:ring-0 focus-visible:ring-offset-0;
 }
 
-/* Hidden means untappable, not invisible-but-live: the box covers the corner
-   of a field, and a phone has no hover to warn that the tap deletes a set. The
-   row being typed into is what reveals it there. */
+/* Hidden means untappable, not invisible-but-live: a phone has no hover to
+   warn that the tap deletes a set. The row being typed into reveals it. */
 .setRow:hover .removeSet,
 .setRow:focus-within .removeSet,
 .removeSet:focus-visible {
@@ -123,11 +122,13 @@
 }
 
 @media (max-width: 520px) {
+  /* The remove column is paid for out of the fields' minimum, so two metrics
+     still fit a 360px phone without scrolling. It stays a fingertip wide. */
   .setGrid {
     @apply gap-1.5;
     grid-template-columns:
       2.25rem minmax(4.5rem, max-content)
-      repeat(var(--metric-count), minmax(5.5rem, 1fr));
+      repeat(var(--metric-count), minmax(4rem, 1fr)) 2.75rem;
   }
   .setGrid.editing {
     grid-template-columns:
