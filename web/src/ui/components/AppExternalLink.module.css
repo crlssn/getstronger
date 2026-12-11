@@ -1,0 +1,7 @@
+@reference '../../assets/base.css';
+
+/* Inline in a sentence, but with a thumb's worth of height: the negative
+   margin spends it on the hit area rather than on the line. */
+.link {
+  @apply -my-3 inline-flex min-h-(--size-control-sm) items-center py-3 font-semibold text-ink underline decoration-ink-border underline-offset-4 transition hover:text-ink-strong hover:decoration-ink-muted;
+}

@@ -59,11 +59,13 @@ aspirational.
 | One of a few choices           | `<AppSegmented>` / `<AppSegmentedNav>`             |
 | A setting cycled where it is   | `<AppCycleButton>`                                 |
 | A menu behind a ⋯              | `<DropdownButton>`                                 |
+| A link that leaves the app     | `<AppExternalLink>`                                |
 
 Two things this catalogue is also the rule for. **Navigation is a component,
 not an anchor**: `<AppButton type="link">` is a button that goes somewhere and
 `<AppListRow to>` is a row that does, so a screen never writes a bare `<a>` any
-more than it writes a bare `<button>`. And **emoji are allowed, sparingly** — a
+more than it writes a bare `<button>`; a link that leaves the app is
+`<AppExternalLink>`, and lint rejects an absolute `href` anywhere else. And **emoji are allowed, sparingly** — a
 leading tile on a row, never inside a sentence, always `aria-hidden` with the
 meaning carried in the row's `meta` text.
 
@@ -145,6 +147,14 @@ reach for this when a list is not an `<AppList>`.
 Renders its children into the top nav bar's action slot. Nothing happens on a
 screen with no nav bar above it, which is what lets a screen offer an action
 without knowing which shell it was opened in.
+
+### `<AppExternalLink>`
+
+The one way out of the app: an `https:`, `mailto:` or `tel:` link, inline in
+the sentence that names it. In the native app a bare anchor would navigate the
+WebView itself away with no way back, so a web page opens in an in-app browser
+the athlete can dismiss and a mail or phone link goes to the app that owns it.
+In a browser it is an ordinary anchor, opening a web page in a new tab.
 
 ## Input
 
