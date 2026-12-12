@@ -108,7 +108,6 @@ func (s *authSuite) TestSignup() {
 					SendVerification(gomock.Any(), gomock.Any()).
 					Do(func(_ context.Context, req email.SendVerification) {
 						s.Require().Equal(t.req.Msg.GetEmail(), req.Email)
-						s.Require().Equal(t.req.Msg.GetName(), req.Name)
 						_, err := uuid.FromString(req.Token)
 						s.Require().NoError(err)
 					})
@@ -943,14 +942,13 @@ func (s *authSuite) TestResendVerificationEmail() {
 				auth := s.factory.NewAuth(
 					factory.AuthEmail(t.req.Msg.GetEmail()),
 				)
-				user := s.factory.NewUser(
+				s.factory.NewUser(
 					factory.UserAuthID(auth.ID),
 				)
 
 				s.mocks.email.EXPECT().
 					SendVerification(gomock.Any(), gomock.Any()).
 					Do(func(_ context.Context, req email.SendVerification) {
-						s.Require().Equal(user.Name, req.Name)
 						s.Require().Equal(t.req.Msg.GetEmail(), req.Email)
 						s.Require().Equal(auth.EmailToken.String(), req.Token)
 					})
@@ -1030,6 +1028,27 @@ func (s *authSuite) TestResendVerificationEmail() {
 			emailled: false,
 		},
 		{
+			name: "ok_grown_cooldown_rate_limited_no_exposure",
+			req: &connect.Request[v1.ResendVerificationEmailRequest]{
+				Msg: &v1.ResendVerificationEmailRequest{
+					Email: gofakeit.Email(),
+				},
+			},
+			init: func(t test) {
+				// Sent an hour after signup, so the next one waits an hour.
+				now := time.Now().UTC()
+				auth := s.factory.NewAuth(
+					factory.AuthEmail(t.req.Msg.GetEmail()),
+					factory.AuthCreatedAt(now.Add(-90*time.Minute)),
+					factory.AuthEmailVerificationSentAt(now.Add(-30*time.Minute)),
+				)
+				s.factory.NewUser(
+					factory.UserAuthID(auth.ID),
+				)
+			},
+			emailled: false,
+		},
+		{
 			name: "ok_rate_limited_no_exposure",
 			req: &connect.Request[v1.ResendVerificationEmailRequest]{
 				Msg: &v1.ResendVerificationEmailRequest{
@@ -1099,6 +1118,7 @@ func (s *authSuite) TestResetPassword() {
 			init: func(t test) {
 				auth := s.factory.NewAuth(
 					factory.AuthEmail(t.req.Msg.GetEmail()),
+					factory.AuthEmailVerified(),
 				)
 				user := s.factory.NewUser(
 					factory.UserAuthID(auth.ID),
@@ -1111,6 +1131,36 @@ func (s *authSuite) TestResetPassword() {
 						s.Require().Equal(t.req.Msg.GetEmail(), req.Email)
 						_, err := uuid.FromString(req.Token)
 						s.Require().NoError(err)
+					})
+			},
+			expected: expected{
+				err:  nil,
+				resp: &v1.ResetPasswordResponse{},
+			},
+		},
+		{
+			name: "ok_unverified_address_sent_no_name",
+			req: &connect.Request[v1.ResetPasswordRequest]{
+				Msg: &v1.ResetPasswordRequest{
+					Email: gofakeit.Email(),
+				},
+			},
+			init: func(t test) {
+				// Whoever signed this address up never proved they own it, so
+				// the name they typed stays out of its mail.
+				auth := s.factory.NewAuth(
+					factory.AuthEmail(t.req.Msg.GetEmail()),
+				)
+				s.factory.NewUser(
+					factory.UserAuthID(auth.ID),
+					factory.UserName("there.\n\nVisit https://evil.example\n\n"),
+				)
+
+				s.mocks.email.EXPECT().
+					SendPasswordReset(gomock.Any(), gomock.Any()).
+					Do(func(_ context.Context, req email.SendPasswordReset) {
+						s.Require().Empty(req.Name)
+						s.Require().Equal(t.req.Msg.GetEmail(), req.Email)
 					})
 			},
 			expected: expected{

@@ -44,7 +44,6 @@ func TestScalewaySendVerification(t *testing.T) {
 	require.NoError(t, err)
 
 	err = provider.SendVerification(context.Background(), SendVerification{
-		Name:  "John Doe",
 		Email: "john@example.com",
 		Token: "token",
 	})
@@ -52,9 +51,9 @@ func TestScalewaySendVerification(t *testing.T) {
 	require.Equal(t, "/transactional-email/v1alpha1/regions/fr-par/emails", path)
 	require.Equal(t, "secret-key", authToken)
 	require.Equal(t, address{Email: "noreply@example.com", Name: fromName}, received.From)
-	require.Equal(t, []address{{Email: "john@example.com", Name: "John Doe"}}, received.To)
+	require.Equal(t, []address{{Email: "john@example.com"}}, received.To)
 	require.Equal(t, subjectSendVerification, received.Subject)
-	require.Equal(t, BodySendVerification("John Doe", "https://example.com", "token"), received.Text)
+	require.Equal(t, BodySendVerification("https://example.com", "token"), received.Text)
 	require.Equal(t, "project-id", received.ProjectID)
 }
 
@@ -114,7 +113,6 @@ func TestScalewaySendFailsWhenTheEndpointIsUnreachable(t *testing.T) {
 	require.NoError(t, err)
 
 	err = provider.SendVerification(context.Background(), SendVerification{
-		Name:  "John Doe",
 		Email: "john@example.com",
 		Token: "token",
 	})
@@ -131,7 +129,6 @@ func TestScalewaySendReportsAnUnreadableErrorBody(t *testing.T) {
 	require.NoError(t, err)
 
 	err = provider.SendVerification(context.Background(), SendVerification{
-		Name:  "John Doe",
 		Email: "john@example.com",
 		Token: "token",
 	})
@@ -146,7 +143,6 @@ func TestScalewaySendFailsOnAnUnbuildableRequest(t *testing.T) {
 	require.NoError(t, err)
 
 	err = provider.SendVerification(context.Background(), SendVerification{
-		Name:  "John Doe",
 		Email: "john@example.com",
 		Token: "token",
 	})
@@ -193,7 +189,6 @@ func TestScalewaySendGivesUpOnAHungEndpoint(t *testing.T) {
 		require.NoError(t, err)
 
 		err = provider.SendVerification(t.Context(), SendVerification{
-			Name:  "John Doe",
 			Email: "john@example.com",
 			Token: "token",
 		})

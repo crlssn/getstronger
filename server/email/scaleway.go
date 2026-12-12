@@ -85,7 +85,7 @@ func newScaleway(c *config.Config, client *http.Client, baseURL string) (Email, 
 }
 
 func (s *scaleway) SendVerification(ctx context.Context, req SendVerification) error {
-	return s.send(ctx, req.Name, req.Email, subjectSendVerification, BodySendVerification(req.Name, s.origin, req.Token))
+	return s.send(ctx, "", req.Email, subjectSendVerification, BodySendVerification(s.origin, req.Token))
 }
 
 func (s *scaleway) SendPasswordReset(ctx context.Context, req SendPasswordReset) error {

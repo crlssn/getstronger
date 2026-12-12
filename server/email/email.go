@@ -45,8 +45,9 @@ func senderAddress(c *config.Config) string {
 	return fromEmail
 }
 
+// SendVerification goes to an address nobody has proved they own, so it
+// carries no name: the registrant's text must not reach someone else's inbox.
 type SendVerification struct {
-	Name  string
 	Email string
 	Token string
 }
@@ -57,20 +58,27 @@ type SendPasswordReset struct {
 	Token string
 }
 
-func BodySendVerification(name, domain, token string) string {
-	return fmt.Sprintf(`Hi %s, 
-	
+func BodySendVerification(domain, token string) string {
+	return fmt.Sprintf(`Hi,
+
 Please verify your email address by clicking on the link below.
 
 %s/verify-email?token=%s
-`, name, domain, token)
+`, domain, token)
 }
 
+// BodySendPasswordReset greets the athlete by name, or plainly when name is
+// empty.
 func BodySendPasswordReset(name, domain, token string) string {
-	return fmt.Sprintf(`Hi %s, 
-	
+	greeting := "Hi,"
+	if name != "" {
+		greeting = fmt.Sprintf("Hi %s,", name)
+	}
+
+	return fmt.Sprintf(`%s
+
 Please click the link below within 24 hours to reset your password.
 
 %s/reset-password?token=%s
-`, name, domain, token)
+`, greeting, domain, token)
 }
