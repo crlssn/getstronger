@@ -928,7 +928,7 @@ export const en = {
   },
   privacy: {
     heading: 'Privacy policy',
-    updated: 'Last updated 6 September 2026.',
+    updated: 'Last updated 5 December 2026.',
     intro:
       '{brand} is a training log. This explains what it stores about you, why, and how to get rid of it.',
     collectTitle: 'What we store',
@@ -943,7 +943,7 @@ export const en = {
       'To run the app and show you your own history, to keep your account secure, and to find out what is broken. Your data is never sold, and never used for advertising.',
     shareTitle: 'Who else sees it',
     shareFollowers:
-      'Other members see what your public profile shows: your name, username, workouts and personal bests.',
+      'Other members see what your public profile shows: your name, username, workouts and personal bests, and the map of any route a workout recorded, which shows where it started and ended.',
     shareProcessors:
       'Three suppliers process data on our behalf: Scaleway hosts the servers and the database in France, PostHog receives the usage and error events in the EU, and OpenFreeMap serves the map behind a recorded route, which tells it roughly where you trained.',
     retentionTitle: 'How long we keep it',
@@ -1938,7 +1938,7 @@ export const sv = {
   },
   privacy: {
     heading: 'Integritetspolicy',
-    updated: 'Senast uppdaterad 6 september 2026.',
+    updated: 'Senast uppdaterad 5 december 2026.',
     intro:
       '{brand} är en träningsdagbok. Här står vad som lagras om dig, varför, och hur du blir av med det.',
     collectTitle: 'Vad vi lagrar',
@@ -1953,7 +1953,7 @@ export const sv = {
       'För att driva appen och visa dig din egen historik, för att hålla ditt konto säkert, och för att ta reda på vad som är trasigt. Dina uppgifter säljs aldrig och används aldrig för annonsering.',
     shareTitle: 'Vem mer ser det',
     shareFollowers:
-      'Andra medlemmar ser det din offentliga profil visar: ditt namn, användarnamn, träningspass och personliga rekord.',
+      'Andra medlemmar ser det din offentliga profil visar: ditt namn, användarnamn, träningspass och personliga rekord, och kartan över en rutt som ett träningspass sparat, som visar var det började och slutade.',
     shareProcessors:
       'Tre leverantörer behandlar uppgifter åt oss: Scaleway driver servrarna och databasen i Frankrike, PostHog tar emot användnings- och felhändelser inom EU, och OpenFreeMap levererar kartan bakom en sparad rutt, vilket ger dem en ungefärlig bild av var du tränade.',
     retentionTitle: 'Hur länge vi sparar det',

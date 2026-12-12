@@ -24,6 +24,13 @@ describe('PrivacyPolicy', () => {
     }
   })
 
+  // A route's start and end are often the athlete's home, and any member can open its map.
+  test('says other members can see a recorded route', () => {
+    renderWithProviders(<PrivacyPolicy />, { route: '/privacy' })
+
+    expect(screen.getByText(/^Other members see .*route/)).toBeInTheDocument()
+  })
+
   // The stores read this page to fill in the privacy questionnaires, so the
   // two routes out of it — deletion and a human to ask — have to be on it.
   test('points at account deletion and a contact address', () => {
