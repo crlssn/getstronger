@@ -108,17 +108,15 @@ func (h *authHandler) createAccount(ctx context.Context, msg *apiv1.SignupReques
 			return fmt.Errorf("create auth: %w", err)
 		}
 
-		user, err := tx.CreateUser(ctx, repo.CreateUserParams{
+		if _, err = tx.CreateUser(ctx, repo.CreateUserParams{
 			AuthID:   auth.ID,
 			Name:     strings.TrimSpace(msg.GetName()),
 			Username: msg.GetUsername(),
-		})
-		if err != nil {
+		}); err != nil {
 			return fmt.Errorf("create user: %w", err)
 		}
 
 		if err = h.email.SendVerification(ctx, email.SendVerification{
-			Name:  user.Name,
 			Email: auth.Email,
 			Token: auth.EmailToken.String(),
 		}); err != nil {
@@ -377,14 +375,13 @@ func (h *authHandler) ResendVerificationEmail(ctx context.Context, req *connect.
 		return res, nil
 	}
 
-	if !account.VerificationResendAllowed(auth.EmailVerificationSentAt, time.Now().UTC()) {
+	if !account.VerificationResendAllowed(auth.CreatedAt, auth.EmailVerificationSentAt, time.Now().UTC()) {
 		// Do not expose information about the address being rate limited.
 		log.Warn("Verification email rate limited")
 		return res, nil
 	}
 
 	if err = h.email.SendVerification(ctx, email.SendVerification{
-		Name:  auth.User.Name,
 		Email: auth.Email,
 		Token: auth.EmailToken.String(),
 	}); err != nil {
@@ -436,8 +433,14 @@ func (h *authHandler) ResetPassword(ctx context.Context, req *connect.Request[ap
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
+	// An unverified address may not be the registrant's, so their name stays out.
+	var name string
+	if auth.EmailVerified {
+		name = auth.User.Name
+	}
+
 	if err = h.email.SendPasswordReset(ctx, email.SendPasswordReset{
-		Name:  auth.User.Name,
+		Name:  name,
 		Email: auth.Email,
 		Token: token.String(),
 	}); err != nil {

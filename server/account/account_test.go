@@ -43,10 +43,45 @@ func TestVerificationResendAllowed(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.August, 22, 12, 0, 0, 0, time.UTC)
+	createdAt := now.Add(-time.Minute)
 
-	require.True(t, account.VerificationResendAllowed(time.Time{}, now))
-	require.True(t, account.VerificationResendAllowed(now.Add(-account.VerificationCooldown), now))
-	require.False(t, account.VerificationResendAllowed(now.Add(-account.VerificationCooldown/2), now))
+	require.True(t, account.VerificationResendAllowed(createdAt, time.Time{}, now))
+	require.True(t, account.VerificationResendAllowed(createdAt, now.Add(-account.VerificationCooldown), now))
+	require.False(t, account.VerificationResendAllowed(createdAt, now.Add(-account.VerificationCooldown/2), now))
+}
+
+// Each send waits as long as the account had existed when the last one went
+// out, so an address gets a dozen mails on day one and one a day after that.
+func TestVerificationResendAllowedGrowsWithEverySend(t *testing.T) {
+	t.Parallel()
+
+	createdAt := time.Date(2026, time.August, 22, 12, 0, 0, 0, time.UTC)
+	lastSentAt := createdAt.Add(time.Hour)
+
+	require.False(t, account.VerificationResendAllowed(createdAt, lastSentAt, lastSentAt.Add(59*time.Minute)))
+	require.True(t, account.VerificationResendAllowed(createdAt, lastSentAt, lastSentAt.Add(time.Hour)))
+
+	sends := 0
+	now := createdAt
+	lastSentAt = time.Time{}
+	for now.Before(createdAt.Add(24 * time.Hour)) {
+		if account.VerificationResendAllowed(createdAt, lastSentAt, now) {
+			sends++
+			lastSentAt = now
+		}
+		now = now.Add(time.Minute)
+	}
+	require.Equal(t, 12, sends)
+}
+
+func TestVerificationResendAllowedWaitsNoLongerThanADay(t *testing.T) {
+	t.Parallel()
+
+	createdAt := time.Date(2026, time.August, 22, 12, 0, 0, 0, time.UTC)
+	lastSentAt := createdAt.Add(30 * 24 * time.Hour)
+
+	require.False(t, account.VerificationResendAllowed(createdAt, lastSentAt, lastSentAt.Add(account.VerificationCooldownCeiling-time.Minute)))
+	require.True(t, account.VerificationResendAllowed(createdAt, lastSentAt, lastSentAt.Add(account.VerificationCooldownCeiling)))
 }
 
 func TestPasswordResetTokenExpired(t *testing.T) {

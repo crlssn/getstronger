@@ -10,24 +10,35 @@ import (
 	"github.com/crlssn/getstronger/server/email"
 )
 
+// The address is unverified, so nothing its registrant typed reaches the mail.
 func TestBodySendVerification(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, `Hi name, 
-	
+	require.Equal(t, `Hi,
+
 Please verify your email address by clicking on the link below.
 
 domain/verify-email?token=token
-`, email.BodySendVerification("name", "domain", "token"))
+`, email.BodySendVerification("domain", "token"))
 }
 
 func TestBodySendPasswordReset(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, `Hi name, 
-	
+	require.Equal(t, `Hi name,
+
 Please click the link below within 24 hours to reset your password.
 
 domain/reset-password?token=token
 `, email.BodySendPasswordReset("name", "domain", "token"))
+}
+
+func TestBodySendPasswordResetWithoutAName(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, `Hi,
+
+Please click the link below within 24 hours to reset your password.
+
+domain/reset-password?token=token
+`, email.BodySendPasswordReset("", "domain", "token"))
 }
 
 func TestNew(t *testing.T) {
@@ -62,7 +73,6 @@ func TestNoopSendsNothing(t *testing.T) {
 	provider := email.NewNoop()
 
 	require.NoError(t, provider.SendVerification(context.Background(), email.SendVerification{
-		Name:  "John Doe",
 		Email: "john@example.com",
 		Token: "token",
 	}))

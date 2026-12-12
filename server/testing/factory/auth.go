@@ -128,6 +128,12 @@ func AuthEmailVerificationSentAt(sentAt time.Time) AuthOpt {
 	}
 }
 
+func AuthCreatedAt(createdAt time.Time) AuthOpt {
+	return func(m *models.AuthSetter) {
+		m.CreatedAt = omit.From(createdAt.UTC().Truncate(time.Microsecond))
+	}
+}
+
 func AuthPassword(password string) AuthOpt {
 	return func(m *models.AuthSetter) {
 		m.Password = omit.From(repo.MustHashPassword(password))

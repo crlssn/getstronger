@@ -29,7 +29,7 @@ func NewLocal(c *config.Config) Email {
 }
 
 func (l *local) SendVerification(_ context.Context, req SendVerification) error {
-	body := BodySendVerification(req.Name, l.config.Server.AllowedOrigins[0], req.Token)
+	body := BodySendVerification(l.config.Server.AllowedOrigins[0], req.Token)
 	msg := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\n\n%s", l.from, req.Email, subjectSendVerification, body)
 
 	if err := smtp.SendMail(l.addr, l.auth, l.from, []string{req.Email}, []byte(msg)); err != nil {

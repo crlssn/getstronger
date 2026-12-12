@@ -28,7 +28,6 @@ func TestLocalSendVerificationUsesTheConfiguredPort(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, provider.SendVerification(context.Background(), email.SendVerification{
-		Name:  "Alex",
 		Email: "alex@example.com",
 		Token: "token",
 	}))
@@ -117,7 +116,6 @@ func TestLocalSendFailsWhenTheServerIsUnreachable(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Error(t, provider.SendVerification(context.Background(), email.SendVerification{
-		Name:  "Alex",
 		Email: "alex@example.com",
 		Token: "token",
 	}))

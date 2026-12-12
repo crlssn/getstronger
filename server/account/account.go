@@ -58,19 +58,26 @@ func ConfirmPassword(password, confirmation string) error {
 	return nil
 }
 
-// VerificationCooldown is how long an address must wait between verification
-// emails, so that the endpoint cannot be used to send somebody mail repeatedly.
+// VerificationCooldown is the shortest wait between verification emails, so
+// that the endpoint cannot be used to send somebody mail repeatedly.
 const VerificationCooldown = time.Minute
 
-// VerificationResendAllowed reports whether an address that was last sent a
-// verification email at lastSentAt may be sent another one now. An address that
-// has never been sent one always may.
-func VerificationResendAllowed(lastSentAt, now time.Time) bool {
+// VerificationCooldownCeiling is the longest wait the growing cooldown reaches.
+const VerificationCooldownCeiling = 24 * time.Hour
+
+// VerificationResendAllowed reports whether an address whose account was
+// created at createdAt, and last sent a verification email at lastSentAt, may
+// be sent another one now. Each send waits as long as the account had existed
+// at the last one, between VerificationCooldown and VerificationCooldownCeiling,
+// so an address gets a dozen mails on its first day and one a day after that.
+func VerificationResendAllowed(createdAt, lastSentAt, now time.Time) bool {
 	if lastSentAt.IsZero() {
 		return true
 	}
 
-	return now.Sub(lastSentAt) >= VerificationCooldown
+	cooldown := min(max(lastSentAt.Sub(createdAt), VerificationCooldown), VerificationCooldownCeiling)
+
+	return now.Sub(lastSentAt) >= cooldown
 }
 
 // PasswordResetTokenTTL is how long a password reset link stays usable.
