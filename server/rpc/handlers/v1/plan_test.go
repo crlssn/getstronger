@@ -272,6 +272,24 @@ func (s *planSuite) TestCreatePlanRejectsADeletedRoutine() {
 	s.Require().Equal(connect.CodeInvalidArgument, connect.CodeOf(err))
 }
 
+// A routine retired in another tab is a rejected rotation, not a missing plan.
+func (s *planSuite) TestUpdatePlanRejectsADeletedRoutine() {
+	ctx, user := s.athlete()
+	kept := s.factory.NewRoutine(factory.RoutineUserID(user.ID))
+	retired := s.factory.NewRoutine(factory.RoutineUserID(user.ID))
+	plan := s.createPlan(ctx, "Rotation", kept.ID.String())
+
+	_, err := s.handler.DeleteRoutine(ctx, connect.NewRequest(&apiv1.DeleteRoutineRequest{Id: retired.ID.String()}))
+	s.Require().NoError(err)
+
+	_, err = s.handler.UpdatePlan(ctx, connect.NewRequest(&apiv1.UpdatePlanRequest{
+		Id:         plan.GetId(),
+		Name:       "Rotation",
+		RoutineIds: []string{kept.ID.String(), retired.ID.String()},
+	}))
+	s.Require().Equal(connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
 func planRoutineIDs(plan *apiv1.Plan) []string {
 	ids := make([]string, 0, len(plan.GetRoutines()))
 	for _, routine := range plan.GetRoutines() {

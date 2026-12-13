@@ -171,7 +171,7 @@ func TestPlanRotationRejections(t *testing.T) {
 		Name:       "Unknown",
 		RoutineIDs: []uuid.UUID{own.ID, uuid.Must(uuid.NewV4())},
 	})
-	require.ErrorIs(t, err, sql.ErrNoRows)
+	require.ErrorIs(t, err, training.ErrPlanRoutineUnknown)
 
 	_, err = r.CreatePlan(ctx, repo.CreatePlanParams{
 		UserID:     user.ID,
@@ -194,6 +194,18 @@ func TestPlanRotationRejections(t *testing.T) {
 		RoutineIDs: []uuid.UUID{theirs.ID},
 	})
 	require.ErrorIs(t, err, training.ErrPlanRoutineBelongsToAnotherUser)
+
+	retired := f.NewRoutine(factory.RoutineUserID(user.ID))
+	require.NoError(t, r.SoftDeleteRoutine(ctx, retired.ID))
+
+	_, err = r.UpdatePlan(ctx, repo.UpdatePlanParams{
+		ID:         plan.ID,
+		UserID:     user.ID,
+		Name:       "Mine",
+		RoutineIDs: []uuid.UUID{own.ID, retired.ID},
+	})
+	require.ErrorIs(t, err, training.ErrPlanRoutineUnknown)
+	require.NotErrorIs(t, err, sql.ErrNoRows)
 }
 
 // countedRepo returns a repo whose every query bumps the returned counter.

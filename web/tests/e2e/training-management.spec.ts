@@ -1224,6 +1224,57 @@ test.describe('plan lifecycle', () => {
     await expect(page).toHaveURL(/\/plans$/)
   })
 
+  // A routine deleted in another tab is a rotation the server turns down, not
+  // a plan that is gone: the form keeps the edit and says it was not accepted.
+  test('rejects saving a plan with a routine deleted in another tab @mutation', async ({
+    page,
+  }) => {
+    test.info().annotations.push(allowRuntimeErrors)
+    const planName = uniqueName('E2E Stale Plan')
+    const keptRoutine = uniqueName('E2E Kept')
+    const retiredRoutine = uniqueName('E2E Retired')
+
+    for (const name of [keptRoutine, retiredRoutine]) {
+      await page.goto('/routines/create')
+      await startRoutine(page, 'Blank')
+      await page.getByLabel('Routine name').fill(name)
+      await addRoutineExercise(page)
+      await page.getByRole('button', { name: 'Create routine' }).click()
+      await expect(page).toHaveURL(/\/routines$/)
+    }
+
+    await page.goto('/plans/create')
+    await page.getByLabel('Plan name').fill(planName)
+    for (const name of [keptRoutine, retiredRoutine]) {
+      await page.getByRole('button', { name: 'Add routine' }).click()
+      const picker = page.getByRole('dialog', { name: 'Choose a routine' })
+      await picker.getByRole('button').filter({ hasText: name }).click()
+      await expect(picker).toBeHidden()
+    }
+    await page.getByRole('button', { name: 'Create plan' }).click()
+    await expect(page.getByRole('heading', { name: planName })).toBeVisible()
+    const planURL = new URL(page.url()).pathname
+
+    await page.getByRole('link', { name: 'Edit plan' }).click()
+    await expect(page.getByRole('listitem')).toHaveCount(2)
+
+    const otherTab = await page.context().newPage()
+    await deleteRoutine(otherTab, retiredRoutine)
+    await otherTab.close()
+
+    await page.getByLabel('Plan name').fill(`${planName} Edited`)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('That was not accepted.', { exact: false })).toBeVisible()
+    await expect(page.getByText('That could not be found.')).toHaveCount(0)
+    await expect(page.getByLabel('Plan name')).toHaveValue(`${planName} Edited`)
+
+    await page.goto(planURL)
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await acceptConfirmDialog(page, 'Delete plan')
+    await expect(page).toHaveURL(/\/plans$/)
+    await deleteRoutine(page, keptRoutine)
+  })
+
   // Not-found is the one answer that means the plan is gone, and it is an
   // answer: the screen says so and stays where it is, rather than replacing
   // the history entry that would have taken the athlete back.

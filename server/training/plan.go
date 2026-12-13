@@ -139,18 +139,15 @@ func ValidatePlanRotation(routineIDs []uuid.UUID) error {
 
 var (
 	ErrPlanRoutineBelongsToAnotherUser = errors.New("plan routine does not belong to user")
-	ErrPlanRoutineDeleted              = errors.New("plan routine is deleted")
+	// ErrPlanRoutineUnknown names a routine that does not exist or was deleted.
+	ErrPlanRoutineUnknown = errors.New("plan routine is unknown")
 )
 
 // ValidatePlanRoutine checks that a routine may take part in an athlete's
-// rotation: they must own it, and a deleted routine cannot be trained.
+// rotation: they must own it.
 func ValidatePlanRoutine(routine *Routine, userID uuid.UUID) error {
 	if routine.UserID != userID {
 		return ErrPlanRoutineBelongsToAnotherUser
-	}
-
-	if routine.Deleted() {
-		return ErrPlanRoutineDeleted
 	}
 
 	return nil
@@ -162,5 +159,5 @@ func RejectsRotation(err error) bool {
 	return errors.Is(err, ErrPlanRequiresRoutine) ||
 		errors.Is(err, ErrPlanRoutineDuplicate) ||
 		errors.Is(err, ErrPlanRoutineBelongsToAnotherUser) ||
-		errors.Is(err, ErrPlanRoutineDeleted)
+		errors.Is(err, ErrPlanRoutineUnknown)
 }
