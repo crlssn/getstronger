@@ -428,13 +428,9 @@ export const StartWorkout = () => {
     const initialise = async () => {
       const store = () => useWorkoutStore.getState()
 
+      const asked = usePreferencesStore.getState()
       const res = await getCurrentUser(useAuthStore.getState().userId)
-      if (res?.user) {
-        const preferences = usePreferencesStore.getState()
-        preferences.setWeightUnit(res.user.weightUnit)
-        preferences.setDistanceUnit(res.user.distanceUnit)
-        preferences.setAutofillSets(res.user.autofillSets)
-      }
+      if (res?.user) usePreferencesStore.getState().applyServerPreferences(asked, res.user)
 
       const preferred = usePreferencesStore.getState()
       store().syncWeightUnits(routineID, preferred.weightUnit)

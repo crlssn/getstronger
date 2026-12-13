@@ -116,6 +116,7 @@ const currentUser = (
   extra: Partial<{
     distanceUnit: DistanceUnit
     autofillSets: boolean
+    autoPause: boolean
   }> = {},
 ) => create(GetUserResponseSchema, { user: { weightUnit, ...extra } })
 
@@ -1385,6 +1386,36 @@ describe('StartWorkout', () => {
         expect(set?.[0].weightUnit).toBe(WeightUnit.KILOGRAMS)
       })
       expect(screen.getAllByText('kg')[0]).toBeInTheDocument()
+    })
+
+    // A session records against the account's auto-pause, not whatever this
+    // device last saw on the profile tab.
+    test('takes auto-pause from the account', async () => {
+      mocked.getCurrentUser.mockResolvedValue(
+        currentUser(WeightUnit.KILOGRAMS, { autoPause: true }),
+      )
+      await renderWorkout()
+
+      await waitFor(() => expect(usePreferencesStore.getState().autoPause).toBe(true))
+    })
+
+    // The unit picked while the account was out is newer than its answer.
+    test('keeps a unit changed while the account was being read', async () => {
+      let answer: (response: ReturnType<typeof currentUser>) => void = () => undefined
+      mocked.getCurrentUser.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+      )
+      mountWorkout(`/workouts/routine/${routineID}`)
+      await waitFor(() => expect(mocked.getCurrentUser).toHaveBeenCalled())
+
+      usePreferencesStore.getState().setWeightUnit(WeightUnit.POUNDS)
+      answer(currentUser(WeightUnit.KILOGRAMS))
+      await screen.findByRole('heading', { level: 1, name: 'Push Day' })
+
+      await waitFor(() => expect(screen.getAllByText('lbs')[0]).toBeInTheDocument())
+      expect(usePreferencesStore.getState().weightUnit).toBe(WeightUnit.POUNDS)
     })
 
     test('maps distance to a suffixed decimal input and time to a duration input', async () => {

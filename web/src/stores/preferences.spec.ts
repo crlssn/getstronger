@@ -121,6 +121,63 @@ describe('usePreferencesStore', () => {
     expect(store().intervalCueLeadSeconds).toBe(defaultCueLead)
   })
 
+  describe('applyServerPreferences', () => {
+    const account = {
+      weightUnit: WeightUnit.POUNDS,
+      distanceUnit: DistanceUnit.MILES,
+      autofillSets: true,
+      autoPause: true,
+    }
+
+    test('copies every preference the account holds', () => {
+      const asked = store()
+
+      store().applyServerPreferences(asked, account)
+
+      expect(store()).toMatchObject(account)
+    })
+
+    test('normalises an unset unit back to metric', () => {
+      store().setWeightUnit(WeightUnit.POUNDS)
+      const asked = store()
+
+      store().applyServerPreferences(asked, { ...account, weightUnit: WeightUnit.UNSPECIFIED })
+
+      expect(store().weightUnit).toBe(WeightUnit.KILOGRAMS)
+    })
+
+    // A preference changed while the request was out is the newer answer, and
+    // is already on its way to the server.
+    test.each([
+      ['weightUnit', () => store().setWeightUnit(WeightUnit.POUNDS)],
+      ['distanceUnit', () => store().setDistanceUnit(DistanceUnit.MILES)],
+      ['autofillSets', () => store().setAutofillSets(true)],
+      ['autoPause', () => store().setAutoPause(true)],
+    ])('keeps every preference when %s changed in flight', (_, change) => {
+      const asked = store()
+      change()
+      const changed = store()
+
+      store().applyServerPreferences(asked, {
+        weightUnit: WeightUnit.KILOGRAMS,
+        distanceUnit: DistanceUnit.KILOMETERS,
+        autofillSets: false,
+        autoPause: false,
+      })
+
+      expect(store()).toBe(changed)
+    })
+
+    test('leaves the device-only preferences alone', () => {
+      store().setIntervalCueLeadSeconds(0)
+      const asked = store()
+
+      store().applyServerPreferences(asked, account)
+
+      expect(store().intervalCueLeadSeconds).toBe(0)
+    })
+  })
+
   test('persists the choice so an offline device keeps it', () => {
     store().setWeightUnit(WeightUnit.POUNDS)
     store().setIntervalCueLeadSeconds(15)
