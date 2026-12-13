@@ -1,7 +1,7 @@
 # Protobuf rules (`proto/`)
 
-The API schema. Everything under `server/gen/proto`, `web/src/proto`, and
-`mobile/proto` is generated from here and never edited by hand.
+The API schema. Everything under `server/gen/proto` and `web/src/proto` is
+generated from here and never edited by hand.
 
 - After editing a `.proto`, run `mise run gen:protos` and commit the regenerated
   code alongside the schema change.
