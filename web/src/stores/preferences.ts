@@ -10,6 +10,14 @@ import { normalizeDistanceUnit } from '@/utils/distanceUnits'
 import { defaultCueLead, normalizeCueLead } from '@/utils/intervalCue'
 import { normalizeWeightUnit } from '@/utils/weightUnits'
 
+/** The preferences the account holds on the server, as `User` carries them. */
+interface ServerPreferences {
+  weightUnit: WeightUnit
+  distanceUnit: DistanceUnit
+  autofillSets: boolean
+  autoPause: boolean
+}
+
 interface PreferencesState {
   weightUnit: WeightUnit
   distanceUnit: DistanceUnit
@@ -27,6 +35,11 @@ interface PreferencesState {
   setIntervalCueLeadSeconds: (seconds?: number) => void
   setHalfwayCue: (enabled?: boolean) => void
   setPaceReference: (reference: PaceReferenceChoice) => void
+  /**
+   * Copies the account's preferences into the cache, unless one changed since
+   * `asked` was read when the request went out: that change is newer.
+   */
+  applyServerPreferences: (asked: ServerPreferences, account: ServerPreferences) => void
   reset: () => void
 }
 
@@ -50,13 +63,13 @@ const defaults = {
 
 // Cached locally so the UI has an immediate value while `getCurrentUser`
 // resolves, and so a device keeps working with the last-known preference
-// when offline. The server's `User.weightUnit`/`User.distanceUnit` remain the
-// source of truth: every successful `getCurrentUser` call overwrites this
-// cache. The interval cue has no field on the server and is only ever this
-// device's, which is why nothing refreshes it.
+// when offline. The server's `User` remains the source of truth for the units,
+// autofill and auto-pause: screens that read it refresh this cache through
+// `applyServerPreferences`. The interval cue, halfway cue and pace reference
+// have no field on the server and are only ever this device's.
 export const usePreferencesStore = create<PreferencesState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ...defaults,
 
       setWeightUnit: (unit) => set({ weightUnit: normalizeWeightUnit(unit) }),
@@ -67,6 +80,27 @@ export const usePreferencesStore = create<PreferencesState>()(
         set({ intervalCueLeadSeconds: normalizeCueLead(seconds) }),
       setHalfwayCue: (enabled) => set({ halfwayCue: enabled ?? false }),
       setPaceReference: (reference) => set({ paceReference: reference }),
+
+      applyServerPreferences: (asked, account) => {
+        const current = get()
+        // A change made while the request was out is already on its way to
+        // the server; writing the older answer back would revert it.
+        if (
+          current.weightUnit !== asked.weightUnit ||
+          current.distanceUnit !== asked.distanceUnit ||
+          current.autofillSets !== asked.autofillSets ||
+          current.autoPause !== asked.autoPause
+        ) {
+          return
+        }
+
+        set({
+          weightUnit: normalizeWeightUnit(account.weightUnit),
+          distanceUnit: normalizeDistanceUnit(account.distanceUnit),
+          autofillSets: account.autofillSets,
+          autoPause: account.autoPause,
+        })
+      },
 
       reset: () => set(defaults),
     }),
