@@ -124,9 +124,10 @@ func TestPlanRequestsLogAClientErrorAtWarn(t *testing.T) {
 		code    connect.Code
 	}{
 		{name: "create_with_a_repeated_routine", request: requests[0], err: training.ErrPlanRoutineDuplicate, code: connect.CodeInvalidArgument},
-		{name: "create_with_a_missing_routine", request: requests[0], err: sql.ErrNoRows, code: connect.CodeInvalidArgument},
+		{name: "create_with_an_unknown_routine", request: requests[0], err: training.ErrPlanRoutineUnknown, code: connect.CodeInvalidArgument},
 		{name: "update_a_missing_plan", request: requests[1], err: sql.ErrNoRows, code: connect.CodeNotFound},
 		{name: "update_with_a_repeated_routine", request: requests[1], err: training.ErrPlanRoutineDuplicate, code: connect.CodeInvalidArgument},
+		{name: "update_with_an_unknown_routine", request: requests[1], err: training.ErrPlanRoutineUnknown, code: connect.CodeInvalidArgument},
 		{name: "skip_a_missing_plan", request: requests[2], err: sql.ErrNoRows, code: connect.CodeNotFound},
 		{name: "skip_an_inactive_plan", request: requests[2], err: training.ErrPlanNotActive, code: connect.CodeFailedPrecondition},
 		{name: "skip_a_plan_on_another_routine", request: requests[2], err: training.ErrPlanUnexpectedRoutine, code: connect.CodeFailedPrecondition},

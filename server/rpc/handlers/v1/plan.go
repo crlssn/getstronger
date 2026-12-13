@@ -50,7 +50,7 @@ func (p *planLibrary) CreatePlan(ctx context.Context, req *connect.Request[apiv1
 		RoutineIDs: routineIDs,
 	})
 	if err != nil {
-		if training.RejectsRotation(err) || errors.Is(err, sql.ErrNoRows) {
+		if training.RejectsRotation(err) {
 			log.Warn("Plan rotation rejected for creation", zap.Error(err))
 			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 		}

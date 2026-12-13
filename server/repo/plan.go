@@ -41,13 +41,12 @@ func (r *Repo) validatePlanRoutines(ctx context.Context, userID uuid.UUID, routi
 		routinesByID[routine.ID] = routine
 	}
 
-	// Walking the requested order rather than the rows keeps two rejections the
-	// handlers answer with different codes apart: a routine no row matches does
-	// not exist, one whose row names another athlete is not the caller's.
+	// ListRoutines skips deleted rows, so a missing ID is a routine that never
+	// existed or was retired: a rejected rotation, never a missing plan.
 	for _, routineID := range routineIDs {
 		routine, found := routinesByID[routineID]
 		if !found {
-			return fmt.Errorf("plan routine fetch: %w", sql.ErrNoRows)
+			return fmt.Errorf("plan routine fetch %s: %w", routineID, training.ErrPlanRoutineUnknown)
 		}
 
 		if err = training.ValidatePlanRoutine(routine, userID); err != nil {

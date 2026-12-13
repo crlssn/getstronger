@@ -3,7 +3,6 @@ package training_test
 import (
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/gofrs/uuid/v5"
 	"github.com/stretchr/testify/require"
@@ -129,7 +128,7 @@ func TestPlanPositionAfterReplacing(t *testing.T) {
 func TestRejectsRotation(t *testing.T) {
 	t.Parallel()
 
-	require.True(t, training.RejectsRotation(fmt.Errorf("plan create: %w", training.ErrPlanRoutineDeleted)))
+	require.True(t, training.RejectsRotation(fmt.Errorf("plan create: %w", training.ErrPlanRoutineUnknown)))
 	require.True(t, training.RejectsRotation(training.ErrPlanRequiresRoutine))
 	require.True(t, training.RejectsRotation(training.ErrPlanRoutineDuplicate))
 	require.True(t, training.RejectsRotation(training.ErrPlanRoutineBelongsToAnotherUser))
@@ -147,9 +146,7 @@ func TestValidatePlanRotation(t *testing.T) {
 	require.ErrorIs(t, training.ValidatePlanRotation([]uuid.UUID{duplicate, duplicate}), training.ErrPlanRoutineDuplicate)
 }
 
-// A rotation may only hold routines its athlete still has, so the two ways that
-// can be untrue are named separately: the caller turns one into a permission
-// answer and the other into a stale-client one.
+// A rotation may only hold routines its athlete owns.
 func TestValidatePlanRoutine(t *testing.T) {
 	t.Parallel()
 	userID := uuid.Must(uuid.NewV4())
@@ -161,11 +158,6 @@ func TestValidatePlanRoutine(t *testing.T) {
 	require.ErrorIs(t,
 		training.ValidatePlanRoutine(&training.Routine{UserID: uuid.Must(uuid.NewV4())}, userID),
 		training.ErrPlanRoutineBelongsToAnotherUser)
-
-	deleted := &training.Routine{UserID: userID, DeletedAt: time.Now().UTC()}
-	require.ErrorIs(t,
-		training.ValidatePlanRoutine(deleted, userID),
-		training.ErrPlanRoutineDeleted)
 }
 
 func TestPlanRotationWithout(t *testing.T) {
