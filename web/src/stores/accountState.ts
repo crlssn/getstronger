@@ -3,12 +3,15 @@ import type { AccessToken } from '@/types/auth'
 import { jwtDecode } from 'jwt-decode'
 
 import { clearOfflineCache } from '@/http/offlineCache'
+import { useActivityStore } from '@/stores/activity'
 import { useAuthStore } from '@/stores/auth'
 import { useDashboardStore } from '@/stores/dashboard'
 import { useEmailVerificationStore } from '@/stores/emailVerification'
 import { useMutationQueueStore } from '@/stores/mutationQueue'
 import { useNotificationStore } from '@/stores/notifications'
 import { usePreferencesStore } from '@/stores/preferences'
+import { useProgressStore } from '@/stores/progress'
+import { useStreakStore } from '@/stores/streak'
 import { useWorkoutStore } from '@/stores/workout'
 
 /**
@@ -26,6 +29,14 @@ export const clearAccountState = () => {
   useDashboardStore.setState({ preferredRoutineId: '', dashboard: undefined, loading: false })
   useEmailVerificationStore.getState().clear()
   usePreferencesStore.getState().reset()
+  // Emptied, not only marked stale: a screen reading them shows the old values
+  // until the refetch lands, and keeps them if it fails.
+  useStreakStore.setState({ streak: 0, thisWeekLogged: false, weekWorkoutCounts: {} })
+  useStreakStore.getState().reset()
+  useActivityStore.setState({ exerciseLastPerformed: {}, routineLastPerformed: {} })
+  useActivityStore.getState().reset()
+  useProgressStore.setState({ workouts: [] })
+  useProgressStore.getState().reset()
   clearOfflineCache()
   useAuthStore.getState().logout()
 }

@@ -5,8 +5,10 @@ import {
   expectAccessible,
   logIn,
   logInAs,
+  newUserEmail,
   passwordResetToken,
   resetSeedData,
+  seedPassword,
   test,
   uniqueName,
   verificationToken,
@@ -444,6 +446,29 @@ test.describe('authenticated session routing', () => {
     // ceiling shows the difference between thirty days and four hundred.
     expect(lifetime).toBeGreaterThan(thirtyDays - 60 * 60)
     expect(lifetime).toBeLessThanOrEqual(thirtyDays)
+  })
+
+  // Login navigates in place, so nothing reloads the page between the two
+  // accounts: whatever the first one loaded is still in memory.
+  test('shows the next account in the same tab none of the last one’s history @mutation', async ({
+    page,
+  }) => {
+    await expect(page.getByText('Week streak')).toBeVisible()
+
+    await page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('link', { name: /Me$/ })
+      .click()
+    await page.getByRole('link', { name: 'Log out' }).click()
+    await expect(page).toHaveURL(/\/login$/)
+
+    await page.getByLabel('Email address').fill(newUserEmail)
+    await page.getByLabel('Password', { exact: true }).fill(seedPassword)
+    await page.getByRole('button', { name: 'Log in' }).click()
+    await expect(page).toHaveURL(/\/home$/)
+
+    await expect(page.getByText('Start your streak')).toBeVisible()
+    await expect(page.getByText('Week streak')).toHaveCount(0)
   })
 
   test('logs out and protects the session after reload @mutation', async ({ page }) => {
