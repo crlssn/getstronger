@@ -120,8 +120,9 @@ type RoutineGroupDraft struct {
 }
 
 // RoutineExerciseDraft is one exercise a save puts in a group, and the rest it
-// asks that occurrence to take. Nil is a save that does not say — one that
-// named no groups at all — and leaves NewOccurrenceRestSeconds to answer.
+// asks that occurrence to take. Nil is a set-tracked occurrence whose save did
+// not say — one that named no groups at all — and leaves
+// NewOccurrenceRestSeconds to answer.
 type RoutineExerciseDraft struct {
 	ExerciseID            uuid.UUID
 	RestSeconds           *int32
@@ -259,11 +260,17 @@ func normalizeRoutineExercise(exercise RoutineExerciseDraft) RoutineExerciseDraf
 		Tracking:   occurrenceTracking(exercise),
 	}
 
+	// Only sets have a gap between them to rest in, so the rest the other two
+	// store is an explicit zero rather than nil, which the store would fill in.
+	noRest := int32(0)
+
 	switch normalized.Tracking {
 	case RoutineExerciseTrackingTimed:
 		normalized.TargetDurationSeconds = clampInt32(exercise.TargetDurationSeconds, routineGroupMaxTargetDurationSeconds)
+		normalized.RestSeconds = &noRest
 	case RoutineExerciseTrackingDistance:
 		normalized.TargetDistanceMeters = clampInt32(exercise.TargetDistanceMeters, routineGroupMaxDistanceMeters)
+		normalized.RestSeconds = &noRest
 	default:
 		normalized.Sets = clampInt32(exercise.Sets, routineGroupMaxSets)
 		if exercise.RestSeconds != nil {

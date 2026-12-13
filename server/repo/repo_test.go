@@ -1665,6 +1665,38 @@ func (s *repoSuite) TestSetRoutineGroupsRestsTimeMeasuredExercisesForNothing() {
 	s.Require().Equal(int32(0), groups[0].Exercises[1].RestSeconds)
 }
 
+// A carry is measured by weight and distance, not time, so only the save's own
+// answer keeps it from resting as long as a lift between sets it never has.
+func (s *repoSuite) TestSetRoutineGroupsRestsDistanceTrackedOccurrencesForNothing() {
+	user := s.factory.NewUser()
+	carry := s.factory.NewExercise(
+		factory.ExerciseUserID(user.ID),
+		factory.ExerciseMetrics(training.MetricWeight.String(), training.MetricDistance.String()),
+	)
+
+	routine, err := s.repo.CreateRoutine(context.Background(), repo.CreateRoutineParams{
+		UserID:      user.ID,
+		Name:        "Strongman",
+		ExerciseIDs: []uuid.UUID{carry.ID},
+	})
+	s.Require().NoError(err)
+
+	groups := training.NormalizeRoutineGroups([]training.RoutineGroupDraft{
+		{
+			Mode: training.RoutineGroupModeStraight,
+			Exercises: []training.RoutineExerciseDraft{
+				{ExerciseID: carry.ID, Tracking: training.RoutineExerciseTrackingDistance, TargetDistanceMeters: 40},
+			},
+		},
+	}, []uuid.UUID{carry.ID})
+	s.Require().NoError(s.repo.SetRoutineGroups(context.Background(), routine, groups, s.loadExercises(models.ExerciseSlice{carry})))
+
+	stored, err := s.repo.ListRoutineGroups(context.Background(), routine.ID)
+	s.Require().NoError(err)
+	s.Require().Len(stored[0].Exercises, 1)
+	s.Require().Equal(int32(0), stored[0].Exercises[0].RestSeconds)
+}
+
 // Added from the exercise library rather than the routine builder, so nothing
 // states a rest and the occurrence starts where a new one does.
 func (s *repoSuite) TestAddExerciseToRoutineRestsByDefault() {

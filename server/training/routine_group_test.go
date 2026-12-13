@@ -426,6 +426,7 @@ func TestNormalizeRoutineGroupPrescriptions(t *testing.T) {
 							ExerciseID:            exerciseID("a"),
 							TargetDurationSeconds: 45,
 							Tracking:              training.RoutineExerciseTrackingTimed,
+							RestSeconds:           new(int32(0)),
 						},
 						{ExerciseID: exerciseID("b"), Tracking: training.RoutineExerciseTrackingSets},
 					},
@@ -490,11 +491,13 @@ func TestNormalizeRoutineGroupPrescriptions(t *testing.T) {
 							ExerciseID:           exerciseID("b"),
 							Tracking:             training.RoutineExerciseTrackingDistance,
 							TargetDistanceMeters: 50000,
+							RestSeconds:          new(int32(0)),
 						},
 						{
 							ExerciseID:           exerciseID("c"),
 							Tracking:             training.RoutineExerciseTrackingDistance,
 							TargetDistanceMeters: 0,
+							RestSeconds:          new(int32(0)),
 						},
 					},
 				},
@@ -545,17 +548,54 @@ func TestNormalizeRoutineGroupPrescriptions(t *testing.T) {
 							ExerciseID:           exerciseID("a"),
 							Tracking:             training.RoutineExerciseTrackingDistance,
 							TargetDistanceMeters: 1000,
+							RestSeconds:          new(int32(0)),
 						},
 						{
 							ExerciseID:            exerciseID("b"),
 							Tracking:              training.RoutineExerciseTrackingTimed,
 							TargetDurationSeconds: 45,
+							RestSeconds:           new(int32(0)),
 						},
 						{
 							ExerciseID:  exerciseID("c"),
 							Tracking:    training.RoutineExerciseTrackingSets,
 							Sets:        4,
 							RestSeconds: new(int32(60)),
+						},
+					},
+				},
+			},
+		},
+		{
+			// Nil would leave the repo to fill in a new occurrence's rest, and a
+			// carry measured by distance would then rest 90 s the builder never
+			// showed.
+			name: "an occurrence not tracked in sets rests for nothing",
+			groups: []training.RoutineGroupDraft{
+				{
+					Mode: training.RoutineGroupModeStraight,
+					Exercises: []training.RoutineExerciseDraft{
+						{ExerciseID: exerciseID("a"), Tracking: training.RoutineExerciseTrackingDistance, TargetDistanceMeters: 40},
+						{ExerciseID: exerciseID("b"), Tracking: training.RoutineExerciseTrackingTimed, TargetDurationSeconds: 30},
+					},
+				},
+			},
+			ordered: []string{"a", "b"},
+			expected: []training.RoutineGroupDraft{
+				{
+					Mode: training.RoutineGroupModeStraight,
+					Exercises: []training.RoutineExerciseDraft{
+						{
+							ExerciseID:           exerciseID("a"),
+							Tracking:             training.RoutineExerciseTrackingDistance,
+							TargetDistanceMeters: 40,
+							RestSeconds:          new(int32(0)),
+						},
+						{
+							ExerciseID:            exerciseID("b"),
+							Tracking:              training.RoutineExerciseTrackingTimed,
+							TargetDurationSeconds: 30,
+							RestSeconds:           new(int32(0)),
 						},
 					},
 				},
