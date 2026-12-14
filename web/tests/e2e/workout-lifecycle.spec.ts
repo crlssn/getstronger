@@ -425,14 +425,15 @@ test.describe('quick workout lifecycle', () => {
     await page.getByRole('button', { name: 'Save changes' }).click()
     await expect(page.getByRole('status')).toContainText('Workout updated')
 
-
     await page.goto('/workout')
     const history = sectionWithHeading(page, 'Previous workouts')
     await expect(history.getByRole('link')).not.toHaveCount(0)
     await scrollToListEnd(page, page.getByText(/reached the end of your workout history/))
     const paths = await history
       .getByRole('link')
-      .evaluateAll((links) => links.map((link) => new URL((link as HTMLAnchorElement).href).pathname))
+      .evaluateAll((links) =>
+        links.map((link) => new URL((link as HTMLAnchorElement).href).pathname),
+      )
     expect(paths.indexOf(todayPath)).toBeGreaterThanOrEqual(0)
     expect(paths.indexOf(backdatedPath)).toBeGreaterThan(paths.indexOf(todayPath))
 
