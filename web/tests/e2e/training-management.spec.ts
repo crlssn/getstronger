@@ -939,7 +939,13 @@ test.describe('routine lifecycle', () => {
   // Deleting a routine from another tab while it is being trained must not
   // cost the session: the save used to be refused, and the offline queue then
   // dropped it for good.
-  test('saves a workout whose routine was deleted mid-session @mutation', async ({ page }) => {
+  test('saves a workout whose routine was deleted mid-session @mutation', async ({
+    page,
+    runtimeErrors,
+  }) => {
+    // Deleting the workout goes back to the routine it was started from, which
+    // is gone, and Chromium logs that 404. Only those lines are let through.
+    test.info().annotations.push(allowRuntimeErrors)
     const routineName = uniqueName('E2E Deleted mid-session')
     const lift = uniqueName('E2E Deleted press')
 
@@ -975,6 +981,8 @@ test.describe('routine lifecycle', () => {
       await page.getByRole('menuitem', { name: 'Delete workout' }).click()
       await acceptConfirmDialog(page, 'Delete workout')
       await expect(page.getByRole('status')).toContainText('Workout deleted')
+      await expect(page).toHaveURL(/\/routines\/[0-9a-f-]+$/)
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
     } finally {
       await page.goto('/routines')
       await page.getByLabel('Search routines').fill(routineName)
@@ -985,6 +993,8 @@ test.describe('routine lifecycle', () => {
       }
       await deleteExercise(page, lift)
     }
+
+    expect(runtimeErrors.filter((error) => !error.includes('404 (Not Found)'))).toEqual([])
   })
 
   // Both rests belong to the routine: how long a lift rests between its sets,
