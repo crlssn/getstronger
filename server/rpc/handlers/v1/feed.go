@@ -3,7 +3,6 @@ package v1
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/gofrs/uuid/v5"
@@ -70,9 +69,7 @@ func (h *feedHandler) ListFeedItems(ctx context.Context, req *connect.Request[ap
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
-	paginated, err := repo.PaginateSlice(workouts, limit, func(workout *training.Workout) (time.Time, uuid.UUID) {
-		return workout.CreatedAt, workout.ID
-	})
+	paginated, err := repo.PaginateSlice(workouts, limit, repo.WorkoutCursor)
 	if err != nil {
 		log.Error("Paginate feed workouts", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInternal, nil)

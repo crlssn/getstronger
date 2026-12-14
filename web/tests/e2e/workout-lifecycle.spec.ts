@@ -387,6 +387,63 @@ test.describe('quick workout lifecycle', () => {
     await expect(page.getByRole('cell', { name: /25\s*kg/ })).toBeVisible()
   })
 
+  // A session logged late and backdated was trained before today's, so it is
+  // neither the latest in the history nor the "last time" the next one shows.
+  test('reads a backdated session as older training @mutation', async ({ page }) => {
+    await page.goto('/workouts/quick')
+    const exercise = await addFirstExercise(page)
+    await logFirstSet(page, exercise, '41', '5')
+    await page.getByRole('button', { name: 'Complete exercise' }).click()
+    await finishAndSave(page)
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+    const todayPath = new URL(page.url()).pathname
+
+    await page.goto('/workouts/quick')
+    await addExerciseNamed(page, exercise)
+    await logFirstSet(page, exercise, '37', '5')
+    await page.getByRole('button', { name: 'Complete exercise' }).click()
+    await finishAndSave(page)
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+    const backdatedPath = new URL(page.url()).pathname
+
+    // Two days back, in the datetime-local form the field commits on blur.
+    const local = (date: Date) => {
+      const pad = (n: number) => String(n).padStart(2, '0')
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+    }
+    const started = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+    started.setHours(10, 0, 0, 0)
+    const finished = new Date(started.getTime() + 60 * 60 * 1000)
+
+    await page.goto(`${backdatedPath}/edit`)
+    const start = page.getByLabel('Start time', { exact: true })
+    await start.fill(local(started))
+    await start.blur()
+    const end = page.getByLabel('End time', { exact: true })
+    await end.fill(local(finished))
+    await end.blur()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('status')).toContainText('Workout updated')
+
+
+    await page.goto('/workout')
+    const history = sectionWithHeading(page, 'Previous workouts')
+    await expect(history.getByRole('link')).not.toHaveCount(0)
+    await scrollToListEnd(page, page.getByText(/reached the end of your workout history/))
+    const paths = await history
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => new URL((link as HTMLAnchorElement).href).pathname))
+    expect(paths.indexOf(todayPath)).toBeGreaterThanOrEqual(0)
+    expect(paths.indexOf(backdatedPath)).toBeGreaterThan(paths.indexOf(todayPath))
+
+    // The previous column reads today's session, not the one saved after it.
+    await page.goto('/workouts/quick')
+    await addExerciseNamed(page, exercise)
+    const previous = setRow(page, 1).locator(':scope > span').nth(1)
+    await expect(previous).toContainText('41')
+    await expect(previous).not.toContainText('37')
+  })
+
   test('counts every logged workout on the profile @mutation', async ({ page }) => {
     // The dashboard sends a three-workout preview, and the seed already fills
     // it. A stat measured off that preview reads the same number forever.

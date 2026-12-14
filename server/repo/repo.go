@@ -713,7 +713,7 @@ func GetRoutineWithExercises() GetRoutineOpt {
 	}
 }
 
-// newestFirst orders a paged list by creation time, breaking ties on the primary key. created_at
+// newestFirst orders a paged list by a timestamp, breaking ties on the primary key. created_at
 // alone is not a total order — the seed writes one timestamp across every row it creates in a
 // transaction, and two rows written in the same millisecond tie in production too — and Postgres is
 // then free to hand tied rows back in whatever order they physically sit in, which any write to the
@@ -1045,9 +1045,15 @@ func ListWorkoutsWithLimit(size int) ListWorkoutsOpt {
 	}
 }
 
+// WorkoutCursor is where a page of workouts ends. Lists follow when a session
+// was trained, so a session saved late still reads below newer training.
+func WorkoutCursor(workout *training.Workout) (time.Time, uuid.UUID) {
+	return workout.FinishedAt, workout.ID
+}
+
 func ListWorkoutsWithPageToken(token []byte) ListWorkoutsOpt {
 	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
-		return pageTokenMods(models.Workouts.Columns.CreatedAt, models.Workouts.Columns.ID, token)
+		return pageTokenMods(models.Workouts.Columns.FinishedAt, models.Workouts.Columns.ID, token)
 	}
 }
 
@@ -1280,7 +1286,8 @@ func (r *Repo) DeleteWorkout(ctx context.Context, opts ...DeleteWorkoutOpt) erro
 	})
 }
 
-// GetPreviousWorkoutSets is the athlete's own last session of each exercise.
+// GetPreviousWorkoutSets is the athlete's own last session of each exercise,
+// by when it was trained: a forgotten session logged later is not the latest.
 // The user id is what makes it theirs: an exercise id names a row, not an
 // owner, so without it a set logged against the exercise by anybody would
 // prefill the next session.
@@ -1288,10 +1295,11 @@ func (r *Repo) GetPreviousWorkoutSets(ctx context.Context, userID uuid.UUID, exe
 	rawQuery := `
 SELECT id FROM public.sets
 WHERE (exercise_id, workout_id) IN (
-	SELECT DISTINCT ON (exercise_id) exercise_id, workout_id
-	FROM public.sets
-	WHERE exercise_id = ANY($1) AND user_id = $2
-	ORDER BY exercise_id, created_at DESC
+	SELECT DISTINCT ON (s.exercise_id) s.exercise_id, s.workout_id
+	FROM public.sets s
+	JOIN public.workouts w ON w.id = s.workout_id
+	WHERE s.exercise_id = ANY($1) AND s.user_id = $2
+	ORDER BY s.exercise_id, w.finished_at DESC, w.id DESC
 )
 AND user_id = $2
 ORDER BY created_at;

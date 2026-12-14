@@ -1777,6 +1777,12 @@ func (s *repoSuite) TestGetPreviousWorkoutSets() {
 		s.factory.NewWorkout(factory.WorkoutID(workoutID), factory.WorkoutUserID(user.ID))
 	}
 
+	// The caller's other sessions of the exercises, trained the day before.
+	older := s.factory.NewWorkout(
+		factory.WorkoutUserID(user.ID),
+		factory.WorkoutFinishedAt(s.factory.Now().Add(-24*time.Hour)),
+	)
+
 	tests := []test{
 		{
 			name:        "ok",
@@ -1788,11 +1794,13 @@ func (s *repoSuite) TestGetPreviousWorkoutSets() {
 				for _, exerciseID := range t.exerciseIDs {
 					s.factory.NewSet(
 						factory.SetUserID(user.ID),
+						factory.SetWorkoutID(older.ID),
 						factory.SetExerciseID(exerciseID),
 						factory.SetCreatedAt(s.factory.Now().Add(-time.Second)),
 					)
 					s.factory.NewSet(
 						factory.SetUserID(user.ID),
+						factory.SetWorkoutID(older.ID),
 						factory.SetExerciseID(exerciseID),
 						factory.SetCreatedAt(s.factory.Now().Add(-time.Second)),
 					)
@@ -2815,8 +2823,8 @@ func (s *repoSuite) TestListPageTokens() {
 	})
 
 	s.Run("workouts", func() {
-		s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutCreatedAt(now))
-		older := s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutCreatedAt(now.Add(-2*time.Hour)))
+		s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutFinishedAt(now))
+		older := s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutFinishedAt(now.Add(-2*time.Hour)))
 
 		listed, listErr := s.repo.ListWorkouts(
 			ctx,
@@ -2958,7 +2966,7 @@ func (s *repoSuite) TestListPageTokensSurviveCreatedAtTies() {
 		user := s.factory.NewUser()
 		want := make([]string, 0, 3)
 		for range 3 {
-			want = append(want, s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutCreatedAt(tie)).ID.String())
+			want = append(want, s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutFinishedAt(tie)).ID.String())
 		}
 
 		seen := walk(func(token []byte) ([]string, []byte) {
@@ -2969,9 +2977,7 @@ func (s *repoSuite) TestListPageTokensSurviveCreatedAtTies() {
 				repo.ListWorkoutsWithPageToken(token),
 			)
 			s.Require().NoError(err)
-			page, err := repo.PaginateSlice(listed, pageLimit, func(w *training.Workout) (time.Time, uuid.UUID) {
-				return w.CreatedAt, w.ID
-			})
+			page, err := repo.PaginateSlice(listed, pageLimit, repo.WorkoutCursor)
 			s.Require().NoError(err)
 			ids := make([]string, 0, len(page.Items))
 			for _, workout := range page.Items {
@@ -3109,8 +3115,8 @@ func (s *repoSuite) TestListPageTokensSurviveCreatedAtTies() {
 	// keeps its strictly-older meaning: rows tied with it stay excluded.
 	s.Run("legacy_timestamp_token_stays_strictly_older", func() {
 		user := s.factory.NewUser()
-		s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutCreatedAt(tie))
-		older := s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutCreatedAt(tie.Add(-time.Hour)))
+		s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutFinishedAt(tie))
+		older := s.factory.NewWorkout(factory.WorkoutUserID(user.ID), factory.WorkoutFinishedAt(tie.Add(-time.Hour)))
 
 		token, err := json.Marshal(repo.PageTokenCreatedAt(tie))
 		s.Require().NoError(err)
@@ -3589,4 +3595,89 @@ func (s *repoSuite) TestGetPersonalBestsQueryError() {
 	bests, err := s.repo.GetPersonalBests(ctx, uuid.Must(uuid.NewV4()))
 	s.Require().ErrorIs(err, context.Canceled)
 	s.Require().Nil(bests)
+}
+
+// A session logged late — backdated, or replayed from the offline queue — is
+// saved after a session it was trained before. Lists and their cursor follow
+// when it was trained, so it reads below the newer one.
+func (s *repoSuite) TestListWorkoutsFollowWhenTheyWereTrained() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	now := time.Now().UTC().Truncate(time.Minute)
+
+	today := s.factory.NewWorkout(
+		factory.WorkoutUserID(user.ID),
+		factory.WorkoutFinishedAt(now),
+		factory.WorkoutCreatedAt(now),
+	)
+	backdated := s.factory.NewWorkout(
+		factory.WorkoutUserID(user.ID),
+		factory.WorkoutStartedAt(now.Add(-25*time.Hour)),
+		factory.WorkoutFinishedAt(now.Add(-24*time.Hour)),
+		factory.WorkoutCreatedAt(now.Add(time.Minute)),
+	)
+
+	listed, err := s.repo.ListWorkouts(
+		ctx,
+		repo.ListWorkoutsWithUserIDs(user.ID),
+		repo.ListWorkoutsWithLimit(2),
+		repo.ListWorkoutsWithPageToken(nil),
+	)
+	s.Require().NoError(err)
+	page, err := repo.PaginateSlice(listed, 1, repo.WorkoutCursor)
+	s.Require().NoError(err)
+	s.Require().Len(page.Items, 1)
+	s.Require().Equal(today.ID, page.Items[0].ID)
+
+	next, err := s.repo.ListWorkouts(
+		ctx,
+		repo.ListWorkoutsWithUserIDs(user.ID),
+		repo.ListWorkoutsWithPageToken(page.NextPageToken),
+	)
+	s.Require().NoError(err)
+	s.Require().Len(next, 1)
+	s.Require().Equal(backdated.ID, next[0].ID)
+}
+
+// The prefill is the athlete's last session of the exercise as trained, not
+// the one saved last: a forgotten session logged afterwards is older training.
+func (s *repoSuite) TestGetPreviousWorkoutSetsFollowWhenTheyWereTrained() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	now := time.Now().UTC().Truncate(time.Minute)
+
+	yesterday := s.factory.NewWorkout(
+		factory.WorkoutUserID(user.ID),
+		factory.WorkoutStartedAt(now.Add(-25*time.Hour)),
+		factory.WorkoutFinishedAt(now.Add(-24*time.Hour)),
+		factory.WorkoutCreatedAt(now),
+	)
+	twoDaysAgo := s.factory.NewWorkout(
+		factory.WorkoutUserID(user.ID),
+		factory.WorkoutStartedAt(now.Add(-49*time.Hour)),
+		factory.WorkoutFinishedAt(now.Add(-48*time.Hour)),
+		factory.WorkoutCreatedAt(now.Add(time.Minute)),
+	)
+	s.factory.NewSet(
+		factory.SetUserID(user.ID),
+		factory.SetWorkoutID(yesterday.ID),
+		factory.SetExerciseID(exercise.ID),
+		factory.SetWeight(100),
+		factory.SetReps(5),
+		factory.SetCreatedAt(now),
+	)
+	s.factory.NewSet(
+		factory.SetUserID(user.ID),
+		factory.SetWorkoutID(twoDaysAgo.ID),
+		factory.SetExerciseID(exercise.ID),
+		factory.SetWeight(90),
+		factory.SetReps(5),
+		factory.SetCreatedAt(now.Add(time.Minute)),
+	)
+
+	sets, err := s.repo.GetPreviousWorkoutSets(ctx, user.ID, []uuid.UUID{exercise.ID})
+	s.Require().NoError(err)
+	s.Require().Len(sets, 1)
+	s.Require().Equal(yesterday.ID, sets[0].WorkoutID)
 }

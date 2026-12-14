@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/gofrs/uuid/v5"
@@ -316,9 +315,7 @@ func (h *workoutHandler) ListWorkouts(ctx context.Context, req *connect.Request[
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
-	pagination, err := repo.PaginateSlice(workouts, limit, func(workout *training.Workout) (time.Time, uuid.UUID) {
-		return workout.CreatedAt, workout.ID
-	})
+	pagination, err := repo.PaginateSlice(workouts, limit, repo.WorkoutCursor)
 	if err != nil {
 		log.Error("Paginate workouts", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInternal, nil)
