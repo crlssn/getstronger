@@ -790,6 +790,23 @@ func (r *Repo) GetRoutine(ctx context.Context, opts ...GetRoutineOpt) (*training
 	return routineFromRow(routine), nil
 }
 
+// GetRoutineIncludingRetired also returns a retired routine, for the one
+// caller that must: a workout trained against a routine deleted mid-session
+// is still saved under its name.
+func (r *Repo) GetRoutineIncludingRetired(ctx context.Context, opts ...GetRoutineOpt) (*training.Routine, error) {
+	query := make([]bob.Mod[*dialect.SelectQuery], 0, len(opts))
+	for _, opt := range opts {
+		query = append(query, opt())
+	}
+
+	routine, err := models.Routines.Query(query...).One(ctx, r.bobExec())
+	if err != nil {
+		return nil, fmt.Errorf("routine fetch including retired: %w", err)
+	}
+
+	return routineFromRow(routine), nil
+}
+
 // SoftDeleteRoutine retires a routine rather than erasing it, the way an
 // exercise is retired: the row stays so the workouts that trained it still
 // resolve, while every plan that rotated through it drops it and keeps

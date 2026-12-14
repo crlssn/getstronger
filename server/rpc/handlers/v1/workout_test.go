@@ -514,6 +514,53 @@ func (s *workoutSuite) TestCreateWorkoutLinksTheRoutine() {
 	s.Require().Equal(routine.ID.String(), listed.Msg.GetWorkouts()[0].GetRoutineId())
 }
 
+func (s *workoutSuite) TestCreateWorkoutSavesAgainstARoutineDeletedMidSession() {
+	user := s.factory.NewUser()
+	routine := s.factory.NewRoutine(factory.RoutineUserID(user.ID))
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	s.Require().NoError(s.repo.SoftDeleteRoutine(context.Background(), routine.ID))
+
+	key := uuid.Must(uuid.NewV4()).String()
+	ctx := xcontext.WithUserID(context.Background(), user.ID)
+	ctx = xcontext.WithLogger(ctx, zap.NewExample())
+	created, err := s.handler.CreateWorkout(ctx, connect.NewRequest(&apiv1.CreateWorkoutRequest{
+		RoutineId: routine.ID.String(),
+		ExerciseSets: []*apiv1.ExerciseSets{{
+			Exercise: &apiv1.Exercise{Id: exercise.ID.String()},
+			Sets:     []*apiv1.Set{{Reps: 5, Weight: 50}},
+		}},
+		StartedAt:      timestamppb.Now(),
+		FinishedAt:     timestamppb.New(time.Now().Add(time.Hour)),
+		IdempotencyKey: &key,
+	}))
+	s.Require().NoError(err)
+
+	listed, err := s.handler.ListWorkouts(ctx, connect.NewRequest(&apiv1.ListWorkoutsRequest{
+		UserIds:    []string{user.ID.String()},
+		Pagination: &apiv1.PaginationRequest{PageLimit: 10},
+	}))
+	s.Require().NoError(err)
+	s.Require().Len(listed.Msg.GetWorkouts(), 1)
+	s.Require().Equal(created.Msg.GetWorkoutId(), listed.Msg.GetWorkouts()[0].GetId())
+	s.Require().Equal(routine.ID.String(), listed.Msg.GetWorkouts()[0].GetRoutineId())
+	s.Require().Equal(routine.Title, listed.Msg.GetWorkouts()[0].GetName())
+}
+
+func (s *workoutSuite) TestCreateWorkoutRejectsAnotherAthletesDeletedRoutine() {
+	user := s.factory.NewUser()
+	routine := s.factory.NewRoutine(factory.RoutineUserID(s.factory.NewUser().ID))
+	s.Require().NoError(s.repo.SoftDeleteRoutine(context.Background(), routine.ID))
+
+	ctx := xcontext.WithUserID(context.Background(), user.ID)
+	ctx = xcontext.WithLogger(ctx, zap.NewExample())
+	_, err := s.handler.CreateWorkout(ctx, connect.NewRequest(&apiv1.CreateWorkoutRequest{
+		RoutineId:  routine.ID.String(),
+		StartedAt:  timestamppb.Now(),
+		FinishedAt: timestamppb.New(time.Now().Add(time.Hour)),
+	}))
+	s.Require().Equal(connect.CodeFailedPrecondition, connect.CodeOf(err))
+}
+
 func (s *workoutSuite) TestCreateQuickWorkoutHasNoRoutine() {
 	user := s.factory.NewUser()
 	exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
