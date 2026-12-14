@@ -1005,7 +1005,7 @@ func ListWorkoutsLoadUser() ListWorkoutsOpt {
 func ListWorkoutsLoadComments() ListWorkoutsOpt {
 	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
 		return []bob.Mod[*dialect.SelectQuery]{
-			models.SelectThenLoad.Workout.WorkoutComments(),
+			models.SelectThenLoad.Workout.WorkoutComments(oldestCommentFirst()...),
 		}, nil
 	}
 }
@@ -1198,7 +1198,18 @@ func GetWorkoutLoadUser() GetWorkoutOpt {
 // only comments loader for the same reason as ListWorkoutsLoadSets.
 func GetWorkoutLoadComments() GetWorkoutOpt {
 	return func() bob.Mod[*dialect.SelectQuery] {
-		return models.SelectThenLoad.Workout.WorkoutComments(models.Preload.WorkoutComment.User())
+		return models.SelectThenLoad.Workout.WorkoutComments(
+			append(oldestCommentFirst(), models.Preload.WorkoutComment.User())...,
+		)
+	}
+}
+
+// oldestCommentFirst orders a thread as it was written. Without it rows come
+// back in heap order, which a delete and vacuum can shuffle.
+func oldestCommentFirst() []bob.Mod[*dialect.SelectQuery] {
+	return []bob.Mod[*dialect.SelectQuery]{
+		sm.OrderBy(models.WorkoutComments.Columns.CreatedAt).Asc(),
+		sm.OrderBy(models.WorkoutComments.Columns.ID).Asc(),
 	}
 }
 
