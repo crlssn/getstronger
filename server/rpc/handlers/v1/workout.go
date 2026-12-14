@@ -124,7 +124,8 @@ func (h *workoutHandler) resolveWorkoutName(ctx context.Context, request *apiv1.
 		return training.WorkoutName("", request.GetWorkoutName()), nil
 	}
 
-	routine, err := h.repo.GetRoutine(
+	// A routine deleted mid-session still names the workout trained against it.
+	routine, err := h.repo.GetRoutineIncludingRetired(
 		ctx,
 		repo.GetRoutineWithID(ids.routine),
 		repo.GetRoutineWithUserID(ids.user),

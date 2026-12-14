@@ -1242,6 +1242,31 @@ func (s *repoSuite) TestListsBreakTiesOnID() {
 	s.Require().Equal(newestFirst, workoutIDs)
 }
 
+func (s *repoSuite) TestGetRoutineIncludingRetiredReturnsADeletedRoutine() {
+	ctx := context.Background()
+	userID := s.factory.NewUser().ID
+	routine := s.factory.NewRoutine(factory.RoutineUserID(userID))
+	s.Require().NoError(s.repo.SoftDeleteRoutine(ctx, routine.ID))
+
+	_, err := s.repo.GetRoutine(ctx, repo.GetRoutineWithID(routine.ID))
+	s.Require().ErrorIs(err, sql.ErrNoRows)
+
+	fetched, err := s.repo.GetRoutineIncludingRetired(
+		ctx,
+		repo.GetRoutineWithID(routine.ID),
+		repo.GetRoutineWithUserID(userID),
+	)
+	s.Require().NoError(err)
+	s.Require().Equal(routine.Title, fetched.Name)
+
+	_, err = s.repo.GetRoutineIncludingRetired(
+		ctx,
+		repo.GetRoutineWithID(routine.ID),
+		repo.GetRoutineWithUserID(s.factory.NewUser().ID),
+	)
+	s.Require().ErrorIs(err, sql.ErrNoRows)
+}
+
 // TestGetRoutineExercisesAreStablyOrdered guards against the routine detail page showing a
 // different exercise order on every load. Without an ORDER BY, Postgres is free to return the rows
 // in heap order, and any write to an exercise row relocates it within the heap. The no-op update

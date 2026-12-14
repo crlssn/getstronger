@@ -936,6 +936,57 @@ test.describe('routine lifecycle', () => {
     }
   })
 
+  // Deleting a routine from another tab while it is being trained must not
+  // cost the session: the save used to be refused, and the offline queue then
+  // dropped it for good.
+  test('saves a workout whose routine was deleted mid-session @mutation', async ({ page }) => {
+    const routineName = uniqueName('E2E Deleted mid-session')
+    const lift = uniqueName('E2E Deleted press')
+
+    try {
+      await page.goto('/exercises/create')
+      await page.locator('form input[type="text"]').first().fill(lift)
+      await page.getByRole('button', { name: 'Create exercise' }).click()
+      await expect(page).toHaveURL(/\/exercises$/)
+
+      await page.goto('/routines/create')
+      await startRoutine(page, 'Blank')
+      await page.getByLabel('Routine name').fill(routineName)
+      await addRoutineExercise(page, lift)
+      await page.getByRole('button', { name: 'Create routine' }).click()
+      await expect(page).toHaveURL(/\/routines$/)
+      await page.getByLabel('Search routines').fill(routineName)
+      await page.getByRole('heading', { name: routineName }).click()
+
+      await page.getByRole('link', { name: 'Start workout' }).click()
+      await page.getByRole('textbox', { name: `${lift} set 1 weight`, exact: true }).fill('40')
+      await page.getByRole('textbox', { name: `${lift} set 1 reps`, exact: true }).fill('10')
+
+      const otherTab = await page.context().newPage()
+      await deleteRoutine(otherTab, routineName)
+      await otherTab.close()
+
+      await page.getByRole('button', { name: 'Finish workout' }).first().click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Finish and save' }).click()
+      await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+      await expect(page.getByRole('heading', { level: 1, name: routineName })).toBeVisible()
+
+      await page.getByRole('button', { name: 'Workout actions' }).click()
+      await page.getByRole('menuitem', { name: 'Delete workout' }).click()
+      await acceptConfirmDialog(page, 'Delete workout')
+      await expect(page.getByRole('status')).toContainText('Workout deleted')
+    } finally {
+      await page.goto('/routines')
+      await page.getByLabel('Search routines').fill(routineName)
+      const savedRoutine = page.getByRole('heading', { name: routineName })
+      const noRoutines = page.getByRole('heading', { name: 'No matching routines' })
+      if (await foundInSearch(savedRoutine, noRoutines)) {
+        await deleteRoutine(page, routineName)
+      }
+      await deleteExercise(page, lift)
+    }
+  })
+
   // Both rests belong to the routine: how long a lift rests between its sets,
   // and how long the block pauses on the way to the next lift. Built, saved,
   // read back, and then trained with both lengths on the clock.
