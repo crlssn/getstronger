@@ -485,6 +485,85 @@ describe('PlanForm', () => {
     expect(picker.queryByRole('button', { name: /Push day/ })).not.toBeInTheDocument()
   })
 
+  describe('a library longer than one page', () => {
+    const token = new Uint8Array([1])
+    const older = { id: 'arms', name: 'Arm day', exercises: [{ id: 'curl' }] }
+
+    beforeEach(() => {
+      mocked.listRoutines.mockImplementation(async (pageToken) =>
+        create(
+          ListRoutinesResponseSchema,
+          pageToken.length
+            ? { routines: [older] }
+            : { routines: routines.slice(0, 1), pagination: { nextPageToken: token } },
+        ),
+      )
+    })
+
+    test('offers a routine from the next page', async () => {
+      render()
+
+      await userEvent.click(await screen.findByRole('button', { name: /Add routine/ }))
+      const picker = within(await screen.findByRole('dialog'))
+      expect(picker.queryByRole('button', { name: /Arm day/ })).not.toBeInTheDocument()
+
+      await userEvent.click(picker.getByRole('button', { name: 'Load more routines' }))
+
+      await userEvent.click(await picker.findByRole('button', { name: /Arm day/ }))
+      expect(mocked.listRoutines).toHaveBeenLastCalledWith(token)
+      expect(screen.getByRole('button', { name: 'Remove Arm day' })).toBeInTheDocument()
+    })
+
+    // Every routine on the first page being in the plan is not every routine.
+    test('does not say every routine is in the plan while a page is left', async () => {
+      render()
+
+      await addRoutine(/Push day/)
+      await userEvent.click(await screen.findByRole('button', { name: /Add routine/ }))
+
+      const picker = within(await screen.findByRole('dialog'))
+      expect(picker.queryByText('Every routine is already in this plan.')).not.toBeInTheDocument()
+      expect(picker.getByRole('button', { name: 'Load more routines' })).toBeInTheDocument()
+    })
+
+    test('stops offering more once the last page is in', async () => {
+      render()
+
+      await userEvent.click(await screen.findByRole('button', { name: /Add routine/ }))
+      const picker = within(await screen.findByRole('dialog'))
+      await userEvent.click(picker.getByRole('button', { name: 'Load more routines' }))
+
+      await picker.findByRole('button', { name: /Arm day/ })
+      expect(picker.queryByRole('button', { name: 'Load more routines' })).not.toBeInTheDocument()
+    })
+
+    test('offers a retry when the next page does not arrive', async () => {
+      render()
+
+      await userEvent.click(await screen.findByRole('button', { name: /Add routine/ }))
+      const picker = within(await screen.findByRole('dialog'))
+      mocked.listRoutines.mockResolvedValueOnce(undefined)
+      await userEvent.click(picker.getByRole('button', { name: 'Load more routines' }))
+
+      await userEvent.click(await picker.findByRole('button', { name: /Try again/ }))
+      expect(await picker.findByRole('button', { name: /Arm day/ })).toBeInTheDocument()
+    })
+  })
+
+  test('filters the picker by name', async () => {
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: /Add routine/ }))
+    const picker = within(await screen.findByRole('dialog'))
+    await userEvent.type(picker.getByRole('searchbox', { name: 'Search routines' }), 'pull')
+
+    expect(picker.getByRole('button', { name: /Pull day/ })).toBeInTheDocument()
+    expect(picker.queryByRole('button', { name: /Push day/ })).not.toBeInTheDocument()
+
+    await userEvent.type(picker.getByRole('searchbox'), 'xyz')
+    expect(picker.getByText('No matching routines')).toBeInTheDocument()
+  })
+
   test('reorders and removes routines', async () => {
     const createPlan = vi.spyOn(usePlanStore.getState(), 'create').mockResolvedValue(plan())
     render()
