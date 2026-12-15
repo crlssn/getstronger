@@ -901,7 +901,10 @@ test.describe('planned workouts and history', () => {
     await expect(upNext).toHaveAttribute('href', /\?plan_id=/)
     await upNext.click()
 
+    // count() does not wait, and until the session opens a station the
+    // Routines page's menu buttons are what match the station locator.
     const stations = stationHeaders(page)
+    await expect(page.getByRole('button', { expanded: true })).toBeVisible()
     const stationCount = await stations.count()
     const exercise = await openExerciseName(page)
     await logFirstSet(page, exercise, '30', '6')

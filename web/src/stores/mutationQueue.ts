@@ -15,7 +15,10 @@ import { exerciseClient, workoutClient } from '@/http/clients'
 import { isConnectivityError } from '@/http/offlineCache'
 import { ExerciseService, type CreateExerciseRequest } from '@/proto/api/v1/exercise_service_pb'
 import { WorkoutService, type CreateWorkoutRequest } from '@/proto/api/v1/workout_service_pb'
+import { useActivityStore } from '@/stores/activity'
 import { useConnectionStore } from '@/stores/connection'
+import { useProgressStore } from '@/stores/progress'
+import { useStreakStore } from '@/stores/streak'
 
 // Mutations that may be queued while offline and replayed on reconnect.
 // Making another method offline-capable is one entry here: how its request is
@@ -25,6 +28,8 @@ import { useConnectionStore } from '@/stores/connection'
 type Replayer = {
   serialize: (message: Message) => string
   replay: (request: string) => Promise<unknown>
+  // Saving it changes the history the streak, progress and activity caches read.
+  savesWorkout?: boolean
 }
 
 // A save waits for the queue to drain first, so a replay is given the same
@@ -42,6 +47,7 @@ const replayers: Record<string, Replayer> = {
         fromJson(WorkoutService.method.createWorkout.input, JSON.parse(request) as JsonValue),
         replayDeadline,
       ),
+    savesWorkout: true,
   },
   [`${ExerciseService.typeName}.CreateExercise`]: {
     serialize: (message) =>
@@ -120,6 +126,7 @@ export const useMutationQueueStore = create<MutationQueueState>()(
 
       flush: () => {
         flushing ??= (async () => {
+          let savedWorkout = false
           while (get().pending.length) {
             const entry = get().pending[0]
             if (!entry) break
@@ -128,19 +135,27 @@ export const useMutationQueueStore = create<MutationQueueState>()(
             try {
               // A queue persisted by an older build can name a method this one
               // no longer registers; dropping it silently loses the workout.
-              if (replayer) await replayer.replay(entry.request)
-              else console.error('dropping queued mutation with no replayer', entry.method)
+              if (replayer) {
+                await replayer.replay(entry.request)
+                savedWorkout ||= replayer.savesWorkout === true
+              } else console.error('dropping queued mutation with no replayer', entry.method)
             } catch (error) {
               // Still unreachable, or the backend faulted: keep everything for
               // the next attempt. Any other failure means the backend saw and
               // rejected this request, and retrying it forever would block the
               // rest of the queue.
-              if (isRetryable(error)) return
+              if (isRetryable(error)) break
               console.error('dropping queued mutation rejected by the backend', error)
             }
             // Clearing the queue during replay starts a new account's queue.
-            if (get().pending[0] !== entry) return
+            if (get().pending[0] !== entry) break
             set({ pending: get().pending.slice(1) })
+          }
+          // Once per flush, as the online save does once per workout.
+          if (savedWorkout) {
+            useStreakStore.getState().reset()
+            useActivityStore.getState().reset()
+            useProgressStore.getState().reset()
           }
         })().finally(() => {
           flushing = undefined
