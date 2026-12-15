@@ -14,17 +14,14 @@ import { timedCircuit } from '@/native/timedCircuit'
 import posthog from '@/posthog'
 import { ExerciseSetsSchema } from '@/proto/api/v1/shared_pb'
 import { CreateWorkoutRequestSchema, WorkoutService } from '@/proto/api/v1/workout_service_pb'
-import { useActivityStore } from '@/stores/activity'
 import { speechVolume, useAnnouncementsStore } from '@/stores/announcements'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmationStore } from '@/stores/confirmation'
 import { useConnectionStore } from '@/stores/connection'
-import { useDashboardStore } from '@/stores/dashboard'
 import { useMutationQueueStore } from '@/stores/mutationQueue'
 import { usePreferencesStore } from '@/stores/preferences'
-import { useProgressStore } from '@/stores/progress'
-import { useStreakStore } from '@/stores/streak'
 import { useToastStore } from '@/stores/toasts'
+import { workoutHistoryChanged } from '@/stores/workoutHistory'
 import { cn } from '@/ui/cn'
 import { AppButton } from '@/ui/components/AppButton'
 import { AppInlineError } from '@/ui/components/AppInlineError'
@@ -319,10 +316,7 @@ export const RecordSession = () => {
           workout_type: 'recorded',
         })
         await timedCircuit.clear({ key })
-        useDashboardStore.getState().load().catch(dashboardUnchanged)
-        useStreakStore.getState().reset()
-        useActivityStore.getState().reset()
-        useProgressStore.getState().reset()
+        workoutHistoryChanged()
         await navigate(`/workouts/${res.workoutId}`, { replace: true })
       } catch (failure) {
         // A commute ends where it ends, which is often out of signal: the
@@ -548,8 +542,4 @@ export const RecordSession = () => {
         ))}
     </section>
   )
-}
-
-const dashboardUnchanged = () => {
-  /* A dashboard that did not reload is not worth reporting on a saved session. */
 }

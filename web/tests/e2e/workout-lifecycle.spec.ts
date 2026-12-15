@@ -413,6 +413,46 @@ test.describe('quick workout lifecycle', () => {
     await expect(workoutsStat).toHaveText((before + 1).toLocaleString('en-US'))
   })
 
+  // The streak is cached for the session, so every step here navigates inside
+  // the app: a reload would recompute it and hide a stale cache.
+  test('takes a deleted workout off the home streak without a reload @mutation', async ({
+    page,
+  }) => {
+    const thisWeek = page.getByRole('listitem', { name: /^This week: / })
+    const loggedThisWeek = async () => {
+      const label = (await thisWeek.getAttribute('aria-label')) ?? ''
+      return Number(/(\d+) workouts? logged$/.exec(label)?.[1] ?? 0)
+    }
+    const homeLink = page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('link', { name: 'Home' })
+
+    await expect(thisWeek).toBeVisible()
+    const before = await loggedThisWeek()
+
+    await page.goto('/workouts/quick')
+    const exercise = await addFirstExercise(page)
+    await logFirstSet(page, exercise)
+    await page.getByRole('button', { name: 'Complete exercise' }).click()
+    await finishAndSave(page)
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+
+    await homeLink.click()
+    await expect(thisWeek).toHaveAttribute(
+      'aria-label',
+      `This week: ${before + 1} ${before + 1 === 1 ? 'workout' : 'workouts'} logged`,
+    )
+
+    await page.goBack()
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+    await page.getByRole('button', { name: 'Workout actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete workout' }).click()
+    await acceptConfirmDialog(page, 'Delete workout')
+    await expect(page).toHaveURL(/\/home$/)
+
+    await expect.poll(loggedThisWeek).toBe(before)
+  })
+
   // Distance is stored in kilometres whatever unit the set was entered in, so
   // a run has to reach the week's total on the Me tab and the row on the home
   // feed, through the dashboard and the feed alike.

@@ -15,6 +15,7 @@ import { useParams } from 'react-router-dom'
 import { consumeRequestError, getWorkout, updateWorkout } from '@/http/requests'
 import { SetSchema } from '@/proto/api/v1/shared_pb'
 import { useToastStore } from '@/stores/toasts'
+import { workoutHistoryChanged } from '@/stores/workoutHistory'
 import { useAuthStore } from '@/stores/auth'
 import { usePageTitleStore } from '@/stores/pageTitle'
 import { AppButton } from '@/ui/components/AppButton'
@@ -149,6 +150,7 @@ export const EditWorkout = () => {
       return
     }
 
+    workoutHistoryChanged()
     useToastStore.getState().success(t('workout.edit.updated'))
     await leave(`/workouts/${workout.id}`)
   }

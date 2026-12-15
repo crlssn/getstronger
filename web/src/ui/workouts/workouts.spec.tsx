@@ -35,6 +35,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useConfirmationStore } from '@/stores/confirmation'
 import { useDashboardStore } from '@/stores/dashboard'
 import { usePlanStore } from '@/stores/plans'
+import { cacheWorkoutHistory, workoutHistoryCached } from '@/stores/workoutHistory.testing'
 import { lowerKeyboard, raiseKeyboard, renderWithProviders } from '@/ui/testing'
 import { EditWorkout } from './EditWorkout'
 import { ViewWorkout } from './ViewWorkout'
@@ -316,6 +317,18 @@ describe('EditWorkout', () => {
     const saved = mocked.updateWorkout.mock.calls[0]?.[0]
     expect(saved?.exerciseSets[0]?.sets[0]?.weight).toBe(110)
     expect(await screen.findByText('workout')).toBeInTheDocument()
+  })
+
+  // An edit can move the workout to another week or another chart bucket.
+  test('drops the streak, activity and progress it was counted in', async () => {
+    cacheWorkoutHistory()
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByText('workout')).toBeInTheDocument()
+    expect(workoutHistoryCached()).toBe(false)
+    expect(useDashboardStore.getState().load).toHaveBeenCalled()
   })
 
   // Counted by their remove controls: the editor renders the runner's table

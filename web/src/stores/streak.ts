@@ -100,7 +100,8 @@ export const useStreakStore = create<StreakState>()((set, get) => {
     computedForWeek: '',
 
     // Cached for the session: recomputed only when the week rolls over, after
-    // a workout is saved (see reset), or when a previous attempt failed.
+    // the workout history changes (see workoutHistoryChanged), or when a
+    // previous attempt failed.
     load: async () => {
       const { loaded, failed, computedForWeek } = get()
       if (loaded && !failed && computedForWeek === currentWeekKey()) return

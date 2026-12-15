@@ -10,6 +10,7 @@ import { createWorkout, getExercise, listExercises, listWorkouts } from '@/http/
 import { timedCircuit } from '@/native/timedCircuit'
 import { ExerciseMetric, ExerciseSchema } from '@/proto/api/v1/shared_pb'
 import { useConfirmationStore } from '@/stores/confirmation'
+import { cacheWorkoutHistory, workoutHistoryCached } from '@/stores/workoutHistory.testing'
 import { renderWithProviders } from '@/ui/testing'
 import { RecordSession } from './RecordSession'
 
@@ -183,6 +184,20 @@ describe('RecordSession', () => {
     // The saved document names the interval, so the route measures against it.
     expect(JSON.parse(request.recordingJson).phases[0].exerciseId).toBe('bike')
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/workouts/saved', { replace: true }))
+  })
+
+  it('drops the streak, activity and progress the saved session belongs in', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    vi.mocked(timedCircuit.read).mockResolvedValue({ recording: recorded({ endedAt: 1_120_000 }) })
+    vi.mocked(createWorkout).mockResolvedValue({ workoutId: 'saved' } as never)
+    cacheWorkoutHistory()
+    renderWithProviders(<RecordSession />)
+
+    await user.click(await screen.findByRole('button', { name: 'Bike commute' }))
+    await user.click(screen.getByRole('button', { name: 'Save as Bike commute' }))
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/workouts/saved', { replace: true }))
+    expect(workoutHistoryCached()).toBe(false)
   })
 
   // It never asks which exercise it was, only whether to keep it.

@@ -28,7 +28,9 @@ import {
 import { useToastStore } from '@/stores/toasts'
 import { useAuthStore } from '@/stores/auth'
 import { useConfirmationStore } from '@/stores/confirmation'
+import { useDashboardStore } from '@/stores/dashboard'
 import { usePageNavActionStore } from '@/stores/pageNavAction'
+import { cacheWorkoutHistory, workoutHistoryCached } from '@/stores/workoutHistory.testing'
 import { renderWithProviders } from '@/ui/testing'
 import { CardWorkout } from './CardWorkout'
 
@@ -273,6 +275,7 @@ describe('CardWorkout', () => {
     useAuthStore.setState({ userId: ownerId })
     useToastStore.getState().dismiss()
     useConfirmationStore.setState({ confirmation: null, resolver: null })
+    vi.spyOn(useDashboardStore.getState(), 'load').mockResolvedValue(undefined)
 
     // The full workout portals its menu into the nav bar's action slot.
     const slot = document.createElement('div')
@@ -590,6 +593,17 @@ describe('CardWorkout', () => {
 
       await waitFor(() => expect(screen.getByText('home')).toBeInTheDocument())
       expect(useToastStore.getState().toast).not.toBeNull()
+    })
+
+    test('drops the streak, activity and progress it was counted in', async () => {
+      cacheWorkoutHistory()
+      render(<CardWorkout compact={false} workout={workout()} />)
+
+      await deleteViaMenu()
+
+      await waitFor(() => expect(screen.getByText('home')).toBeInTheDocument())
+      expect(workoutHistoryCached()).toBe(false)
+      expect(useDashboardStore.getState().load).toHaveBeenCalled()
     })
 
     test('does nothing when the deletion is declined', async () => {

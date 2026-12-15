@@ -82,7 +82,7 @@ export const useProgressStore = create<ProgressState>()((set, get) => {
 
     setRange: (range) => set({ range }),
 
-    // Cached for the session; reset after saving a workout.
+    // Cached for the session; reset by workoutHistoryChanged.
     load: async () => {
       if (get().loaded && !get().failed) return
       await refreshOnce()
