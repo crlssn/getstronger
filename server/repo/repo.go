@@ -713,7 +713,7 @@ func GetRoutineWithExercises() GetRoutineOpt {
 	}
 }
 
-// newestFirst orders a paged list by creation time, breaking ties on the primary key. created_at
+// newestFirst orders a paged list by a timestamp, breaking ties on the primary key. created_at
 // alone is not a total order — the seed writes one timestamp across every row it creates in a
 // transaction, and two rows written in the same millisecond tie in production too — and Postgres is
 // then free to hand tied rows back in whatever order they physically sit in, which any write to the
@@ -1045,9 +1045,46 @@ func ListWorkoutsWithLimit(size int) ListWorkoutsOpt {
 	}
 }
 
+// WorkoutPageToken is where a page of workouts ends. Lists follow when a
+// session was trained, so a session saved late still reads below newer training.
+func WorkoutPageToken(workout *training.Workout) any {
+	token := PageTokenCreatedAt(workout.CreatedAt)
+	token.ID = workout.ID
+	token.FinishedAt = workout.FinishedAt.Truncate(time.Microsecond)
+	return token
+}
+
+// ListWorkoutsWithPageToken orders newest-first by when a session was trained,
+// then by when it was saved: finished_at is kept to the minute, so sessions
+// finished in the same minute tie on it.
 func ListWorkoutsWithPageToken(token []byte) ListWorkoutsOpt {
 	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
-		return pageTokenMods(models.Workouts.Columns.CreatedAt, models.Workouts.Columns.ID, token)
+		columns := models.Workouts.Columns
+		ordered := []bob.Mod[*dialect.SelectQuery]{
+			sm.OrderBy(columns.FinishedAt).Desc(),
+			sm.OrderBy(columns.CreatedAt).Desc(),
+			sm.OrderBy(columns.ID).Desc(),
+		}
+		if len(token) == 0 {
+			return ordered, nil
+		}
+
+		var pt PageToken
+		if err := json.Unmarshal(token, &pt); err != nil {
+			return nil, fmt.Errorf("page token unmarshal: %w", err)
+		}
+		// A token without FinishedAt predates it, and its timestamp bounds finished_at.
+		if pt.FinishedAt.IsZero() {
+			return append([]bob.Mod[*dialect.SelectQuery]{
+				pageTokenBoundary(columns.FinishedAt, columns.ID, pt),
+			}, ordered...), nil
+		}
+
+		return append([]bob.Mod[*dialect.SelectQuery]{
+			sm.Where(psql.Group(columns.FinishedAt, columns.CreatedAt, columns.ID).LT(
+				psql.Group(psql.Arg(pt.FinishedAt), psql.Arg(pt.CreatedAt), psql.Arg(pt.ID)),
+			)),
+		}, ordered...), nil
 	}
 }
 
@@ -1280,7 +1317,9 @@ func (r *Repo) DeleteWorkout(ctx context.Context, opts ...DeleteWorkoutOpt) erro
 	})
 }
 
-// GetPreviousWorkoutSets is the athlete's own last session of each exercise.
+// GetPreviousWorkoutSets is the athlete's own last session of each exercise,
+// by when it was trained, then saved: a forgotten session logged later is not
+// the latest, and of two finished in one minute the later save is.
 // The user id is what makes it theirs: an exercise id names a row, not an
 // owner, so without it a set logged against the exercise by anybody would
 // prefill the next session.
@@ -1288,10 +1327,11 @@ func (r *Repo) GetPreviousWorkoutSets(ctx context.Context, userID uuid.UUID, exe
 	rawQuery := `
 SELECT id FROM public.sets
 WHERE (exercise_id, workout_id) IN (
-	SELECT DISTINCT ON (exercise_id) exercise_id, workout_id
-	FROM public.sets
-	WHERE exercise_id = ANY($1) AND user_id = $2
-	ORDER BY exercise_id, created_at DESC
+	SELECT DISTINCT ON (s.exercise_id) s.exercise_id, s.workout_id
+	FROM public.sets s
+	JOIN public.workouts w ON w.id = s.workout_id
+	WHERE s.exercise_id = ANY($1) AND s.user_id = $2
+	ORDER BY s.exercise_id, w.finished_at DESC, w.created_at DESC, w.id DESC
 )
 AND user_id = $2
 ORDER BY created_at;

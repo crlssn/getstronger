@@ -82,6 +82,9 @@ type PageToken struct {
 	// of them sort after it. Nil in tokens minted before it existed, which keep
 	// their strictly-older meaning.
 	ID uuid.UUID `json:"id,omitempty"`
+	// FinishedAt leads a workout list's cursor, ahead of CreatedAt: sessions
+	// are trained to the minute, so save time is what orders a minute's ties.
+	FinishedAt time.Time `json:"finishedAt,omitzero"`
 }
 
 // The Update* methods built on these opts each issue a single statement keyed

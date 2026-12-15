@@ -1118,10 +1118,15 @@ func (s *exerciseSuite) TestGetPreviousWorkoutSets() {
 							factory.SetCreatedAt(set.GetMetadata().GetCreatedAt().AsTime()),
 						)
 
-						// Non-matching set.
+						// Non-matching set, from a session trained the day before.
+						older := s.factory.NewWorkout(
+							factory.WorkoutUserID(user.ID),
+							factory.WorkoutFinishedAt(s.factory.Now().Add(-24*time.Hour)),
+						)
 						s.factory.NewSet(
 							factory.SetUserID(user.ID),
 							factory.SetExerciseID(exercise.GetId()),
+							factory.SetWorkoutID(older.ID),
 							factory.SetCreatedAt(s.factory.Now().Add(-time.Hour)),
 						)
 					}
