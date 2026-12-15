@@ -22,7 +22,7 @@ vi.mock('@/native/haptics', () => haptics)
 
 import * as requests from '@/http/requests'
 import { GetDashboardResponseSchema, PlanSchema } from '@/proto/api/v1/routine_service_pb'
-import { ExerciseMetric } from '@/proto/api/v1/shared_pb'
+import { DistanceUnit, ExerciseMetric, WeightUnit } from '@/proto/api/v1/shared_pb'
 import {
   GetWorkoutResponseSchema,
   ListWorkoutsResponseSchema,
@@ -468,6 +468,76 @@ describe('EditWorkout', () => {
     expect(
       mocked.updateWorkout.mock.calls[0]?.[0]?.exerciseSets.map((set) => set.exercise?.id),
     ).toEqual(['row'])
+  })
+
+  // Every set keeps the unit it was logged in, while the form reads the
+  // athlete's current one: 100 kg logged before a switch to pounds read as
+  // 100 lbs here, and "correcting" it saved 220 kg.
+  describe('a set logged in another unit than the athlete now uses', () => {
+    beforeEach(() => {
+      mocked.getWorkout.mockResolvedValue(
+        create(GetWorkoutResponseSchema, {
+          workout: create(WorkoutSchema, {
+            id: 'workout-1',
+            name: 'Mixed day',
+            user: {
+              id: me,
+              weightUnit: WeightUnit.POUNDS,
+              distanceUnit: DistanceUnit.MILES,
+            },
+            exerciseSets: [
+              {
+                exercise: {
+                  id: 'bench',
+                  name: 'Bench press',
+                  metrics: [ExerciseMetric.WEIGHT, ExerciseMetric.REPS],
+                },
+                sets: [
+                  { id: 'set-1', weight: 100, reps: 5, weightUnit: WeightUnit.KILOGRAMS },
+                  // Logged before sets carried a unit: tagged, not converted.
+                  { id: 'set-2', weight: 135, reps: 5 },
+                ],
+              },
+              {
+                exercise: { id: 'run', name: 'Run', metrics: [ExerciseMetric.DISTANCE] },
+                sets: [{ id: 'set-3', distance: 10, distanceUnit: DistanceUnit.KILOMETERS }],
+              },
+            ],
+          }),
+        }),
+      )
+    })
+
+    test('shows it converted into the athlete’s current unit', async () => {
+      render()
+
+      expect(await screen.findByRole('textbox', { name: 'Bench press set 1 weight' })).toHaveValue(
+        '220.46',
+      )
+      expect(screen.getByRole('textbox', { name: 'Bench press set 2 weight' })).toHaveValue('135')
+      expect(screen.getByRole('textbox', { name: 'Run set 1 distance' })).toHaveValue('6.21')
+      expect(screen.queryByText('kg')).not.toBeInTheDocument()
+      expect(screen.queryByText('km')).not.toBeInTheDocument()
+    })
+
+    test('saves it in the athlete’s current unit', async () => {
+      render()
+
+      const weight = await screen.findByRole('textbox', { name: 'Bench press set 1 weight' })
+      await userEvent.clear(weight)
+      await userEvent.type(weight, '225')
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      await waitFor(() => expect(mocked.updateWorkout).toHaveBeenCalled())
+      const saved = mocked.updateWorkout.mock.calls[0]?.[0]
+      expect(saved?.exerciseSets[0]?.sets).toMatchObject([
+        { weight: 225, weightUnit: WeightUnit.POUNDS },
+        { weight: 135, weightUnit: WeightUnit.POUNDS },
+      ])
+      expect(saved?.exerciseSets[1]?.sets).toMatchObject([
+        { distance: 6.21, distanceUnit: DistanceUnit.MILES },
+      ])
+    })
   })
 
   // Logging a set is the app's most-used interaction, so correcting one is the
