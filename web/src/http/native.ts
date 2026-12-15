@@ -29,6 +29,13 @@ export const nativeFetch: typeof globalThis.fetch = async (input, init) => {
     method: init?.method ?? 'GET',
     headers: Object.fromEntries(headers.entries()),
     data: decodeBody(init?.body),
+  }).catch((error: unknown) => {
+    if (init?.signal?.aborted) {
+      throw new DOMException('The operation was aborted.', 'AbortError')
+    }
+    // fetch rejects a network failure with a TypeError, and the offline paths
+    // recognise lost connectivity by it; the plugin rejects with a plain Error.
+    throw new TypeError(error instanceof Error ? error.message : String(error), { cause: error })
   })
 
   return new Response(encodeBody(response.data), {
