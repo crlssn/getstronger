@@ -12,7 +12,10 @@ vi.mock('@/http/clients', () => ({
 import { exerciseClient, workoutClient } from '@/http/clients'
 import { CreateExerciseRequestSchema, ExerciseService } from '@/proto/api/v1/exercise_service_pb'
 import { CreateWorkoutRequestSchema, WorkoutService } from '@/proto/api/v1/workout_service_pb'
+import { useActivityStore } from '@/stores/activity'
 import { useConnectionStore } from '@/stores/connection'
+import { useProgressStore } from '@/stores/progress'
+import { useStreakStore } from '@/stores/streak'
 import { startMutationQueue, useMutationQueueStore } from './mutationQueue'
 
 const createWorkout = vi.mocked(workoutClient.createWorkout)
@@ -251,6 +254,73 @@ describe('useMutationQueueStore', () => {
 
     expect(JSON.parse(localStorage.getItem('mutationQueue') ?? '{}')).toMatchObject({
       state: { pending: [{ method: 'api.v1.WorkoutService.CreateWorkout' }] },
+    })
+  })
+
+  describe('the caches built from workout history', () => {
+    beforeEach(() => {
+      useStreakStore.setState({ loaded: true, computedForWeek: '2026-W51' })
+      useProgressStore.setState({ loaded: true })
+      useActivityStore.setState({ loaded: true })
+    })
+
+    const cachesLoaded = () => [
+      useStreakStore.getState().loaded,
+      useProgressStore.getState().loaded,
+      useActivityStore.getState().loaded,
+    ]
+
+    // The online save resets them; a workout saved by replay is the same save.
+    test('are reset once a queued workout has been saved', async () => {
+      store().enqueue(WorkoutService.method.createWorkout, request('routine-1'))
+      createWorkout.mockResolvedValue({ workoutId: 'w1' } as never)
+
+      await store().flush()
+
+      expect(cachesLoaded()).toEqual([false, false, false])
+    })
+
+    test('are reset once per flush, not once per workout', async () => {
+      store().enqueue(WorkoutService.method.createWorkout, request('routine-1'))
+      store().enqueue(WorkoutService.method.createWorkout, request('routine-2'))
+      createWorkout.mockResolvedValue({ workoutId: 'w1' } as never)
+      const reset = vi.spyOn(useStreakStore.getState(), 'reset')
+
+      await store().flush()
+
+      expect(reset).toHaveBeenCalledTimes(1)
+      reset.mockRestore()
+    })
+
+    // A later entry still waiting on the network does not undo the one saved.
+    test('are reset when a workout saved before the network dropped again', async () => {
+      store().enqueue(WorkoutService.method.createWorkout, request('routine-1'))
+      store().enqueue(WorkoutService.method.createWorkout, request('routine-2'))
+      createWorkout
+        .mockResolvedValueOnce({ workoutId: 'w1' } as never)
+        .mockRejectedValueOnce(networkError())
+
+      await store().flush()
+
+      expect(store().pending).toHaveLength(1)
+      expect(cachesLoaded()).toEqual([false, false, false])
+    })
+
+    test('are kept when no workout was saved', async () => {
+      store().enqueue(
+        ExerciseService.method.createExercise,
+        create(CreateExerciseRequestSchema, { id: 'exercise-1', name: 'Sled push' }),
+      )
+      store().enqueue(WorkoutService.method.createWorkout, request('routine-bad'))
+      createExercise.mockResolvedValue({ id: 'exercise-1' } as never)
+      createWorkout.mockRejectedValue(new ConnectError('invalid', Code.InvalidArgument))
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      await store().flush()
+
+      expect(store().pending).toHaveLength(0)
+      expect(cachesLoaded()).toEqual([true, true, true])
+      logged.mockRestore()
     })
   })
 

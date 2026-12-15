@@ -15,12 +15,11 @@ test.describe('offline mode', () => {
   const navLink = (page: Parameters<typeof logIn>[0], name: string) =>
     page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name })
 
-  // Opens a quick workout with one exercise chosen, and returns its name. The
+  // Chooses an exercise in an open quick workout, and returns its name. The
   // options are the buttons that name something; the sheet's close and
   // load-more controls carry no name of their own. The seeded cardio exercise
   // is skipped: the callers log weight and reps.
-  const startQuickWorkout = async (page: Parameters<typeof logIn>[0]) => {
-    await page.goto('/workouts/quick')
+  const chooseFirstExercise = async (page: Parameters<typeof logIn>[0]) => {
     await page.getByRole('button', { name: 'Choose exercise' }).click()
     const picker = page.getByRole('dialog', { name: 'Add exercise' })
     const option = picker
@@ -31,6 +30,12 @@ test.describe('offline mode', () => {
     const exerciseName = (await option.locator('strong').innerText()).trim()
     await option.click()
     return exerciseName
+  }
+
+  // Opens a quick workout with one exercise chosen, and returns its name.
+  const startQuickWorkout = async (page: Parameters<typeof logIn>[0]) => {
+    await page.goto('/workouts/quick')
+    return chooseFirstExercise(page)
   }
 
   const logFirstSet = async (page: Parameters<typeof logIn>[0], exerciseName: string) => {
@@ -196,6 +201,54 @@ test.describe('offline mode', () => {
       .locator('section')
       .filter({ has: page.getByRole('heading', { name: 'Previous workouts' }) })
     await expect(history.getByRole('link', { name: /Quick workout/ }).first()).toBeVisible()
+  })
+
+  // The replay used to save the workout and leave the session's caches as
+  // they were, so the streak left it out until the app was reloaded.
+  test('counts a workout synced on reconnect in the streak without a reload @mutation', async ({
+    context,
+    page,
+  }, testInfo) => {
+    testInfo.annotations.push(allowRuntimeErrors)
+
+    const thisWeek = page.getByRole('listitem', { name: /^This week: / })
+    const loggedThisWeek = async () => {
+      const name = (await thisWeek.getAttribute('aria-label')) ?? ''
+      return Number(/(\d+) workouts? logged$/.exec(name)?.[1] ?? 0)
+    }
+
+    // Home loads the streak online first, so it is cached for the session.
+    await page.goto('/home')
+    await expect(thisWeek).toBeVisible()
+    const before = await loggedThisWeek()
+
+    // In-app from here on: a document load would drop the cached streak.
+    await navLink(page, 'Workout').click()
+    await page.getByRole('link', { name: 'Quick workout' }).first().click()
+    const exerciseName = await chooseFirstExercise(page)
+    await context.setOffline(true)
+    let synced: Promise<unknown> | undefined
+    try {
+      await logFirstSet(page, exerciseName)
+      await finishAndSave(page)
+      await expect(page.getByText('Workout saved on this device')).toBeVisible()
+      await expect(page).toHaveURL(/\/home$/)
+
+      synced = page.waitForResponse(
+        (response) => response.url().includes('CreateWorkout') && response.ok(),
+      )
+    } finally {
+      await context.setOffline(false)
+    }
+    await synced
+    await expect(offlineBanner(page)).toHaveCount(0)
+
+    // In-app, so the cached streak is all Home has unless the sync reset it.
+    await navLink(page, 'Workout').click()
+    await navLink(page, 'Home').click()
+    await expect(thisWeek).toHaveAccessibleName(
+      before + 1 === 1 ? 'This week: 1 workout logged' : `This week: ${before + 1} workouts logged`,
+    )
   })
 
   // Adding a movement in a gym with no signal used to fail outright, with the
