@@ -315,7 +315,7 @@ func (h *workoutHandler) ListWorkouts(ctx context.Context, req *connect.Request[
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
-	pagination, err := repo.PaginateSlice(workouts, limit, repo.WorkoutCursor)
+	pagination, err := repo.PaginateSliceWithToken(workouts, limit, repo.WorkoutPageToken)
 	if err != nil {
 		log.Error("Paginate workouts", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInternal, nil)

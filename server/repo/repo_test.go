@@ -2977,7 +2977,7 @@ func (s *repoSuite) TestListPageTokensSurviveCreatedAtTies() {
 				repo.ListWorkoutsWithPageToken(token),
 			)
 			s.Require().NoError(err)
-			page, err := repo.PaginateSlice(listed, pageLimit, repo.WorkoutCursor)
+			page, err := repo.PaginateSliceWithToken(listed, pageLimit, repo.WorkoutPageToken)
 			s.Require().NoError(err)
 			ids := make([]string, 0, len(page.Items))
 			for _, workout := range page.Items {
@@ -3624,7 +3624,7 @@ func (s *repoSuite) TestListWorkoutsFollowWhenTheyWereTrained() {
 		repo.ListWorkoutsWithPageToken(nil),
 	)
 	s.Require().NoError(err)
-	page, err := repo.PaginateSlice(listed, 1, repo.WorkoutCursor)
+	page, err := repo.PaginateSliceWithToken(listed, 1, repo.WorkoutPageToken)
 	s.Require().NoError(err)
 	s.Require().Len(page.Items, 1)
 	s.Require().Equal(today.ID, page.Items[0].ID)
@@ -3680,4 +3680,78 @@ func (s *repoSuite) TestGetPreviousWorkoutSetsFollowWhenTheyWereTrained() {
 	s.Require().NoError(err)
 	s.Require().Len(sets, 1)
 	s.Require().Equal(yesterday.ID, sets[0].WorkoutID)
+}
+
+// Sessions are saved to the minute, so two finished in the same minute tie on
+// finished_at; the one saved later is the newer. The ids are picked so an id
+// tie-break would choose the other.
+func (s *repoSuite) TestWorkoutsTrainedInOneMinuteFollowWhenTheyWereSaved() {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Minute)
+	// A random id with its first byte set, so its order against another is known.
+	idLed := func(lead byte) uuid.UUID {
+		id := uuid.Must(uuid.NewV4())
+		id[0] = lead
+		return id
+	}
+	sameMinute := func(userID uuid.UUID) (first, second *models.Workout) {
+		first = s.factory.NewWorkout(
+			factory.WorkoutID(idLed(0xff)),
+			factory.WorkoutUserID(userID),
+			factory.WorkoutFinishedAt(now),
+			factory.WorkoutCreatedAt(now.Add(time.Second)),
+		)
+		second = s.factory.NewWorkout(
+			factory.WorkoutID(idLed(0x00)),
+			factory.WorkoutUserID(userID),
+			factory.WorkoutFinishedAt(now),
+			factory.WorkoutCreatedAt(now.Add(2*time.Second)),
+		)
+		return first, second
+	}
+
+	s.Run("previous sets", func() {
+		user := s.factory.NewUser()
+		exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+		first, second := sameMinute(user.ID)
+		for _, workout := range []*models.Workout{first, second} {
+			s.factory.NewSet(
+				factory.SetUserID(user.ID),
+				factory.SetWorkoutID(workout.ID),
+				factory.SetExerciseID(exercise.ID),
+				factory.SetCreatedAt(workout.CreatedAt),
+			)
+		}
+
+		sets, err := s.repo.GetPreviousWorkoutSets(ctx, user.ID, []uuid.UUID{exercise.ID})
+		s.Require().NoError(err)
+		s.Require().Len(sets, 1)
+		s.Require().Equal(second.ID, sets[0].WorkoutID)
+	})
+
+	s.Run("lists and their cursor", func() {
+		user := s.factory.NewUser()
+		first, second := sameMinute(user.ID)
+
+		listed, err := s.repo.ListWorkouts(
+			ctx,
+			repo.ListWorkoutsWithUserIDs(user.ID),
+			repo.ListWorkoutsWithLimit(2),
+			repo.ListWorkoutsWithPageToken(nil),
+		)
+		s.Require().NoError(err)
+		page, err := repo.PaginateSliceWithToken(listed, 1, repo.WorkoutPageToken)
+		s.Require().NoError(err)
+		s.Require().Len(page.Items, 1)
+		s.Require().Equal(second.ID, page.Items[0].ID)
+
+		next, err := s.repo.ListWorkouts(
+			ctx,
+			repo.ListWorkoutsWithUserIDs(user.ID),
+			repo.ListWorkoutsWithPageToken(page.NextPageToken),
+		)
+		s.Require().NoError(err)
+		s.Require().Len(next, 1)
+		s.Require().Equal(first.ID, next[0].ID)
+	})
 }

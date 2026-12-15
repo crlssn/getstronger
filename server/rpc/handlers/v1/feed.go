@@ -69,7 +69,7 @@ func (h *feedHandler) ListFeedItems(ctx context.Context, req *connect.Request[ap
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
-	paginated, err := repo.PaginateSlice(workouts, limit, repo.WorkoutCursor)
+	paginated, err := repo.PaginateSliceWithToken(workouts, limit, repo.WorkoutPageToken)
 	if err != nil {
 		log.Error("Paginate feed workouts", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInternal, nil)

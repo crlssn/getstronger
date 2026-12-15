@@ -141,9 +141,9 @@ var Workouts = Table[
 			Where:         "",
 			Include:       []string{},
 		},
-		WorkoutsUserIDFinishedAtIDIdx: index{
+		WorkoutsUserIDFinishedAtCreatedAtIDIdx: index{
 			Type: "btree",
-			Name: "workouts_user_id_finished_at_id_idx",
+			Name: "workouts_user_id_finished_at_created_at_id_idx",
 			Columns: []indexColumn{
 				{
 					Name:         "user_id",
@@ -156,6 +156,11 @@ var Workouts = Table[
 					IsExpression: false,
 				},
 				{
+					Name:         "created_at",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+				{
 					Name:         "id",
 					Desc:         null.FromCond(false, true),
 					IsExpression: false,
@@ -163,7 +168,7 @@ var Workouts = Table[
 			},
 			Unique:        false,
 			Comment:       "",
-			NullsFirst:    []bool{false, false, false},
+			NullsFirst:    []bool{false, false, false, false},
 			NullsDistinct: false,
 			Where:         "",
 			Include:       []string{},
@@ -240,15 +245,15 @@ func (c workoutColumns) AsSlice() []column {
 }
 
 type workoutIndexes struct {
-	WorkoutsPkey                    index
-	WorkoutsRoutineIDIdx            index
-	WorkoutsUserIDFinishedAtIDIdx   index
-	WorkoutsUserIDIdempotencyKeyIdx index
+	WorkoutsPkey                           index
+	WorkoutsRoutineIDIdx                   index
+	WorkoutsUserIDFinishedAtCreatedAtIDIdx index
+	WorkoutsUserIDIdempotencyKeyIdx        index
 }
 
 func (i workoutIndexes) AsSlice() []index {
 	return []index{
-		i.WorkoutsPkey, i.WorkoutsRoutineIDIdx, i.WorkoutsUserIDFinishedAtIDIdx, i.WorkoutsUserIDIdempotencyKeyIdx,
+		i.WorkoutsPkey, i.WorkoutsRoutineIDIdx, i.WorkoutsUserIDFinishedAtCreatedAtIDIdx, i.WorkoutsUserIDIdempotencyKeyIdx,
 	}
 }
 

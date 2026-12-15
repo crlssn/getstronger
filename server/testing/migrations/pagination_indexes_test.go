@@ -92,7 +92,7 @@ func TestPaginatedListsReadInIndexOrder(t *testing.T) {
 		{
 			name: "workouts of an athlete",
 			query: `SELECT "workouts"."id" FROM "workouts" WHERE ("workouts"."user_id" IN ($1)) ` +
-				`ORDER BY "workouts"."finished_at" DESC, "workouts"."id" DESC LIMIT ` + fmt.Sprint(pageSize),
+				`ORDER BY "workouts"."finished_at" DESC, "workouts"."created_at" DESC, "workouts"."id" DESC LIMIT ` + fmt.Sprint(pageSize),
 			arg: paginationUserID,
 		},
 	} {
