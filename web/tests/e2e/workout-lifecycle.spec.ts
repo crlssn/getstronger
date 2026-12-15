@@ -745,6 +745,49 @@ test.describe('weight units', () => {
     await expect(page.getByRole('status')).toContainText('Weight unit updated')
   })
 
+  // A set keeps the unit it was logged in, so the editor converts it into the
+  // current preference: 100 kg read as "100 lbs" there, and saving what the
+  // athlete remembered recorded 220 kg.
+  test('edits a set logged in kilograms in pounds after the preference changes @mutation', async ({
+    page,
+  }) => {
+    await logInAs(page, 'active@getstronger.test', 'password123')
+
+    await page.goto('/workouts/quick')
+    const exercise = await addFirstExercise(page)
+    await logFirstSet(page, exercise, '100', '5')
+    await page.getByRole('button', { name: 'Complete exercise' }).click()
+    await finishAndSave(page)
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+    const workoutUrl = page.url()
+
+    await page.goto('/settings/units')
+    await page
+      .getByRole('group', { name: 'Preferred weight unit' })
+      .getByRole('button', { name: 'lbs', exact: true })
+      .click()
+    await expect(page.getByRole('status')).toContainText('Weight unit updated')
+
+    await page.goto(`${workoutUrl}/edit`)
+    const weight = page.getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true })
+    await expect(unitFieldFor(page, `${exercise} set 1 weight`).locator('span')).toHaveText('lbs')
+    await expect(weight).toHaveValue('220.46')
+
+    await weight.fill('225')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+    await expect(page.getByRole('cell', { name: /225\s*lbs/ })).toBeVisible()
+
+    // Restore the seeded default so the preference does not leak into the
+    // tests that follow.
+    await page.goto('/settings/units')
+    await page
+      .getByRole('group', { name: 'Preferred weight unit' })
+      .getByRole('button', { name: 'kg', exact: true })
+      .click()
+    await expect(page.getByRole('status')).toContainText('Weight unit updated')
+  })
+
   test('logs distance and time in the preferred unit and keeps history in the entered unit @mutation', async ({
     page,
   }) => {

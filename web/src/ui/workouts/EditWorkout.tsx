@@ -27,10 +27,10 @@ import { AppOptionalAction } from '@/ui/components/AppOptionalAction'
 import { AppSkeleton } from '@/ui/components/AppSkeleton'
 import { ExerciseTags } from '@/ui/exercises/ExerciseTags'
 import { SetTable } from '@/ui/workouts/SetTable'
-import { normalizeDistanceUnit } from '@/utils/distanceUnits'
+import { convertDistance, normalizeDistanceUnit } from '@/utils/distanceUnits'
 import { isExerciseSetComplete } from '@/utils/exerciseMeasurements'
 import { useSortable } from '@/utils/useSortable'
-import { normalizeWeightUnit } from '@/utils/weightUnits'
+import { convertWeight, normalizeWeightUnit } from '@/utils/weightUnits'
 import { incompleteSetCount } from '@/utils/workoutSession'
 import { useLeave } from '@/utils/useLeave'
 import styles from './EditWorkout.module.css'
@@ -69,6 +69,21 @@ const blankSet = (weightUnit: WeightUnit, distanceUnit: DistanceUnit): EditedSet
  */
 const measuredSet = ({ $typeName: _, ...fields }: EditedSet): EditedSet => create(SetSchema, fields)
 
+/**
+ * The set re-expressed in the athlete's current units, so one form reads one
+ * unit. A set with no unit predates the field and is only tagged, as a live
+ * draft's is in `syncWeightUnits`.
+ */
+const inUnits = (set: EditedSet, weightUnit: WeightUnit, distanceUnit: DistanceUnit) => ({
+  ...set,
+  weight: set.weightUnit ? convertWeight(set.weight, set.weightUnit, weightUnit) : set.weight,
+  weightUnit,
+  distance: set.distanceUnit
+    ? convertDistance(set.distance, set.distanceUnit, distanceUnit)
+    : set.distance,
+  distanceUnit,
+})
+
 const toLocalInput = (timestamp: Timestamp | undefined) =>
   timestamp
     ? DateTime.fromSeconds(Number(timestamp.seconds)).toFormat(localInput)
@@ -100,8 +115,16 @@ export const EditWorkout = () => {
       return
     }
 
+    const weightUnit = normalizeWeightUnit(res.workout.user?.weightUnit)
+    const distanceUnit = normalizeDistanceUnit(res.workout.user?.distanceUnit)
     setFailed(false)
-    setWorkout(res.workout)
+    setWorkout({
+      ...res.workout,
+      exerciseSets: res.workout.exerciseSets.map((exerciseSet) => ({
+        ...exerciseSet,
+        sets: exerciseSet.sets.map((set) => inUnits(set, weightUnit, distanceUnit)),
+      })),
+    })
     usePageTitleStore.getState().setPageTitle(res.workout.name)
   }, [id])
 
