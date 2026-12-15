@@ -1,7 +1,7 @@
 import type { Routine } from '@/proto/api/v1/routine_service_pb'
 
 import { ArrowsUpDownIcon, Bars3Icon, MinusCircleIcon, PlusIcon } from '@heroicons/react/24/outline'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
@@ -17,12 +17,16 @@ import { AppErrorState } from '@/ui/components/AppErrorState'
 import { AppFormFooter } from '@/ui/components/AppFormFooter'
 import { AppIconButton } from '@/ui/components/AppIconButton'
 import { AppInput } from '@/ui/components/AppInput'
+import { AppLoadMore } from '@/ui/components/AppLoadMore'
 import { AppOptionRow } from '@/ui/components/AppOptionRow'
 import { AppOptionalAction } from '@/ui/components/AppOptionalAction'
+import { AppSearchField } from '@/ui/components/AppSearchField'
 import { AppSheet } from '@/ui/components/AppSheet'
 import { AppSkeleton } from '@/ui/components/AppSkeleton'
 import { useSortable } from '@/utils/useSortable'
+import { appendPage } from '@/utils/appendPage'
 import { formatDateTime } from '@/utils/datetime'
+import { emptyPageToken, usePagination } from '@/utils/usePagination'
 import { useLeave } from '@/utils/useLeave'
 import styles from './PlanForm.module.css'
 
@@ -38,6 +42,7 @@ export const PlanForm = ({ planId }: Props) => {
   const leave = useLeave()
 
   const routineLastPerformed = useActivityStore((state) => state.routineLastPerformed)
+  const { currentPageToken, hasMorePages, setFromResponse } = usePagination()
 
   const [name, setName] = useState('')
   const [routines, setRoutines] = useState<Routine[]>([])
@@ -49,6 +54,9 @@ export const PlanForm = ({ planId }: Props) => {
   const [error, setError] = useState<string>()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [search, setSearch] = useState('')
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
 
   const editing = Boolean(planId)
 
@@ -67,9 +75,10 @@ export const PlanForm = ({ planId }: Props) => {
       // three routines with the same name and exercise count apart.
       void useActivityStore.getState().load()
 
-      const routinesResponse = await listRoutines(new Uint8Array(0))
+      const routinesResponse = await listRoutines(emptyPageToken)
       if (replaced) return
       setRoutines(routinesResponse?.routines ?? [])
+      setFromResponse(routinesResponse?.pagination)
 
       if (planId) {
         const response = await getPlan(planId)
@@ -94,11 +103,29 @@ export const PlanForm = ({ planId }: Props) => {
     return () => {
       replaced = true
     }
-  }, [planId, attempt])
+  }, [planId, attempt, setFromResponse])
+
+  // The library arrives a page at a time, so the picker fetches the rest on
+  // request rather than offering only the newest page.
+  const loadMore = useCallback(async () => {
+    setLoadingMore(true)
+    setMoreFailed(false)
+    const response = await listRoutines(currentPageToken())
+    setLoadingMore(false)
+    if (!response) {
+      setMoreFailed(true)
+      return
+    }
+    setRoutines((current) => appendPage(current, response.routines))
+    setFromResponse(response.pagination)
+  }, [currentPageToken, setFromResponse])
 
   // A routine appears once in a plan, so the picker only offers what is left.
   const selectedIds = new Set(selected.map((routine) => routine.id))
-  const available = routines.filter((routine) => !selectedIds.has(routine.id))
+  const query = search.trim().toLowerCase()
+  const available = routines.filter(
+    (routine) => !selectedIds.has(routine.id) && routine.name.toLowerCase().includes(query),
+  )
 
   const needsName = name.trim().length === 0
   const needsRoutine = selected.length === 0
@@ -302,6 +329,13 @@ export const PlanForm = ({ planId }: Props) => {
           closeLabel={t('home.closePicker')}
           onClose={() => setPickerOpen(false)}
         >
+          <AppSearchField
+            className="mb-4"
+            label={t('training.searchRoutines')}
+            value={search}
+            onChange={setSearch}
+          />
+
           {available.length > 0 ? (
             <div className={styles.routineOptions}>
               {/* Three routines called Upper Body with the same "3 exercises"
@@ -329,8 +363,25 @@ export const PlanForm = ({ planId }: Props) => {
                 </AppOptionRow>
               ))}
             </div>
+          ) : query ? (
+            <p className={styles.pickerEmpty}>{t('training.noMatchingRoutines')}</p>
           ) : (
-            <p className={styles.pickerEmpty}>{t('training.planForm.pickerEmpty')}</p>
+            // Every routine fetched being in the plan is not every routine.
+            !hasMorePages && (
+              <p className={styles.pickerEmpty}>{t('training.planForm.pickerEmpty')}</p>
+            )
+          )}
+
+          {moreFailed ? (
+            <AppErrorState compact onRetry={() => void loadMore()} />
+          ) : (
+            hasMorePages && (
+              <AppLoadMore
+                label={loadingMore ? t('common.loading') : t('routine.list.loadMore')}
+                loading={loadingMore}
+                onFetch={() => void loadMore()}
+              />
+            )
           )}
         </AppSheet>
       )}
