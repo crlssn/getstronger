@@ -106,10 +106,10 @@ func TestPaginatedListsReadInIndexOrder(t *testing.T) {
 	}
 }
 
-func explain(ctx context.Context, t *testing.T, db *sql.DB, query, arg string) string {
+func explain(ctx context.Context, t *testing.T, db *sql.DB, query string, args ...any) string {
 	t.Helper()
 
-	rows, err := db.QueryContext(ctx, `EXPLAIN `+query, arg)
+	rows, err := db.QueryContext(ctx, `EXPLAIN `+query, args...)
 	require.NoError(t, err)
 	defer func() { _ = rows.Close() }()
 
