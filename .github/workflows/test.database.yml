@@ -1,6 +1,15 @@
 name: test database
 
 on:
+  # A clash of migration versions merges without a git conflict, so main is
+  # checked too: it goes red at once rather than at the next deploy.
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/test.database.yml'
+      - 'database/migrations/**'
+      - 'server/testing/migrations/versions_test.go'
   pull_request:
     types:
       - opened
@@ -11,18 +20,36 @@ on:
       - '.github/workflows/test.database.yml'
       - '.squawk.toml'
       - 'database/migrations/**'
+      - 'server/testing/migrations/versions_test.go'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
   pull-requests: write
 
 jobs:
+  versions:
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Check migration versions are unique
+        run: go test ./server/testing/migrations -run '^(TestMigrationVersionsAreUnique|TestDuplicateVersionsFindsAClash)$' -count=1
+
   sql:
-    if: github.event.pull_request.draft == false
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
