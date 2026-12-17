@@ -14,6 +14,7 @@ vi.mock('@/http/requests', async (importOriginal) => ({
   getPreviousWorkoutSets: vi.fn(),
   deleteRoutine: vi.fn(),
   updateExerciseOrder: vi.fn(),
+  consumeRequestError: vi.fn(),
 }))
 
 import * as requests from '@/http/requests'
@@ -37,6 +38,7 @@ const mocked = {
   getPreviousWorkoutSets: vi.mocked(requests.getPreviousWorkoutSets),
   deleteRoutine: vi.mocked(requests.deleteRoutine),
   updateExerciseOrder: vi.mocked(requests.updateExerciseOrder),
+  consumeRequestError: vi.mocked(requests.consumeRequestError),
 }
 
 const routine = (): MessageInitShape<typeof GetRoutineResponseSchema>['routine'] => ({
@@ -208,6 +210,40 @@ describe('ViewRoutine', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(/could not|failed|wrong/i)
       expect(useToastStore.getState().toast).toBeNull()
       expect(screen.queryByText('routines')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('reordering', () => {
+    const moveFirstDown = async () => {
+      const [handle] = await screen.findAllByRole('button', { name: 'Reorder exercise' })
+      handle.focus()
+      await userEvent.keyboard('{ArrowDown}')
+    }
+
+    const names = () =>
+      screen.getAllByRole('listitem').map((row) => row.querySelector('strong')?.textContent)
+
+    test('saves the new order', async () => {
+      render()
+
+      await moveFirstDown()
+
+      expect(mocked.updateExerciseOrder).toHaveBeenCalledWith('push', ['dips', 'bench'])
+      await waitFor(() => expect(names()).toEqual(['Dips', 'Bench press']))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    // The screen used to keep the new order, so the athlete believed it saved
+    // and trained the old one next time.
+    test('puts the old order back and says why when the save fails', async () => {
+      mocked.updateExerciseOrder.mockResolvedValue(undefined)
+      mocked.consumeRequestError.mockReturnValue('You are offline.')
+      render()
+
+      await moveFirstDown()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('You are offline.')
+      expect(names()).toEqual(['Bench press', 'Dips'])
     })
   })
 

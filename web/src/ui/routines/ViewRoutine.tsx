@@ -58,6 +58,7 @@ export const ViewRoutine = () => {
   const [previousSets, setPreviousSets] = useState<ExerciseSets[]>([])
   const [loading, setLoading] = useState(true)
   const [deleteError, setDeleteError] = useState<string>()
+  const [reorderError, setReorderError] = useState<string>()
 
   const load = useCallback(async () => {
     const response = await getRoutine(id)
@@ -86,6 +87,27 @@ export const ViewRoutine = () => {
   const grouped =
     groups.length > 1 || groups.some((group) => group.mode === RoutineGroupMode.CIRCUIT)
 
+  // A refused save puts the old order back: the next load would, and the
+  // athlete would train it without knowing why.
+  const reorder = async (from: number, to: number) => {
+    if (!routine) return
+
+    const exercises = [...routine.exercises]
+    const [moved] = exercises.splice(from, 1)
+    if (moved) exercises.splice(to, 0, moved)
+
+    setReorderError(undefined)
+    setRoutine({ ...routine, exercises })
+    const response = await updateExerciseOrder(
+      routine.id,
+      exercises.map((exercise) => exercise.id),
+    )
+    if (response) return
+
+    setRoutine(routine)
+    setReorderError(consumeRequestError() ?? t('common.somethingWentWrong'))
+  }
+
   // SortableJS moves the rows itself; the state is reordered to match so React
   // renders the same order it is already looking at.
   const list = useSortable<HTMLOListElement>(
@@ -96,17 +118,7 @@ export const ViewRoutine = () => {
       // The request is made here rather than inside the state updater, which
       // React is free to run more than once.
       onReorder: (from, to) => {
-        if (!routine) return
-
-        const exercises = [...routine.exercises]
-        const [moved] = exercises.splice(from, 1)
-        if (moved) exercises.splice(to, 0, moved)
-
-        setRoutine({ ...routine, exercises })
-        void updateExerciseOrder(
-          routine.id,
-          exercises.map((exercise) => exercise.id),
-        )
+        void reorder(from, to)
       },
     },
     Boolean(routine) && !grouped,
@@ -342,6 +354,7 @@ export const ViewRoutine = () => {
             )}
           </ol>
         )}
+        {reorderError && <AppInlineError>{reorderError}</AppInlineError>}
       </section>
 
       <section className={styles.dangerZone}>
