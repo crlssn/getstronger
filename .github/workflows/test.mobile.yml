@@ -1,7 +1,7 @@
-# Catches native breakage on pull requests: Android Gradle parse errors and
-# drift from the dependency lockfiles, and the iOS logic that is unit-tested.
-# No Android SDK or signing is needed — the build is only configured and
-# resolved, never executed.
+# Catches native breakage on pull requests: Android Gradle parse errors, drift
+# from the dependency lockfiles and failing Android unit tests, and the iOS
+# logic that is unit-tested. No signing is needed; the runner's Android SDK
+# compiles the debug unit tests.
 name: test mobile
 
 on:
@@ -29,7 +29,7 @@ jobs:
   android:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -85,6 +85,10 @@ jobs:
             echo 'Dependency resolution failed: see the FAILED entries above.'
             exit 1
           fi
+
+      - name: Run the Android unit tests
+        working-directory: mobile/android
+        run: ./gradlew :app:testDebugUnitTest
 
   # The iOS app keeps its announcement voice ranking in a package free of
   # Capacitor and of AVFoundation, so testing it needs nothing but Swift.

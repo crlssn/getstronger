@@ -258,6 +258,14 @@ description = "Run the iOS unit tests"
 dir = "mobile/ios/App/AnnouncementVoice"
 run = "swift test"
 
+# The Android app's JVM unit tests. Left out of 'test': it needs an Android SDK,
+# and the sync builds the web app to generate the projects settings.gradle includes.
+[tasks."test:android"]
+alias = "test_android"
+description = "Run the Android unit tests"
+dir = "mobile/android"
+run = [{ task = "mobile:sync" }, "./gradlew :app:testDebugUnitTest"]
+
 # The same coverage, attributed to the test that reached each line rather than
 # to the run as a whole — one entry per test under 'counts'. The first run pays
 # an instrumented build of every test binary; later ones are ordinary test time.

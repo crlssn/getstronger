@@ -901,9 +901,11 @@ test.describe('planned workouts and history', () => {
     await expect(upNext).toHaveAttribute('href', /\?plan_id=/)
     await upNext.click()
 
+    // Count only once the session's open station is on screen: until then the
+    // Routines tab's menu buttons are what carry aria-expanded.
+    const exercise = await openExerciseName(page)
     const stations = stationHeaders(page)
     const stationCount = await stations.count()
-    const exercise = await openExerciseName(page)
     await logFirstSet(page, exercise, '30', '6')
     await page.getByRole('button', { name: 'Complete exercise' }).click()
 
