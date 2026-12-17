@@ -1,6 +1,7 @@
 import type { Recording } from '@/utils/timedCircuit'
 
 import { create } from '@bufbuild/protobuf'
+import { ConnectError } from '@connectrpc/connect'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useNavigationType } from 'react-router-dom'
@@ -9,7 +10,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorkout, getExercise, listExercises, listWorkouts } from '@/http/requests'
 import { timedCircuit } from '@/native/timedCircuit'
 import { ExerciseMetric, ExerciseSchema } from '@/proto/api/v1/shared_pb'
+import { WorkoutService } from '@/proto/api/v1/workout_service_pb'
 import { useConfirmationStore } from '@/stores/confirmation'
+import { useConnectionStore } from '@/stores/connection'
+import { queueKey, useMutationQueueStore } from '@/stores/mutationQueue'
+import { useToastStore } from '@/stores/toasts'
 import { renderWithProviders } from '@/ui/testing'
 import { RecordSession } from './RecordSession'
 
@@ -75,6 +80,9 @@ describe('RecordSession', () => {
     vi.setSystemTime(1_120_000)
     vi.mocked(timedCircuit.read).mockResolvedValue({})
     useConfirmationStore.setState({ confirmation: null, resolver: null })
+    useMutationQueueStore.setState({ pending: [] })
+    useConnectionStore.setState({ online: true })
+    useToastStore.setState({ toast: null })
     vi.mocked(listExercises).mockResolvedValue({ exercises: [bike] } as never)
     vi.mocked(listWorkouts).mockResolvedValue({ workouts: [] } as never)
   })
@@ -224,6 +232,57 @@ describe('RecordSession', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(createWorkout).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/workouts/saved', { replace: true }))
+  })
+
+  // A commute often ends out of signal: the session is queued before the
+  // recording that holds it is cleared, or the route and time are gone.
+  it('queues a session saved without a connection before clearing it', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    vi.mocked(getExercise).mockResolvedValue({ exercise: bike } as never)
+    vi.mocked(timedCircuit.read).mockResolvedValue({ recording: recorded({ endedAt: 1_120_000 }) })
+    vi.mocked(createWorkout).mockRejectedValue(ConnectError.from(new TypeError('Failed to fetch')))
+    let queuedWhenCleared = -1
+    vi.mocked(timedCircuit.clear).mockImplementation(() => {
+      queuedWhenCleared = useMutationQueueStore.getState().pending.length
+      return Promise.resolve()
+    })
+    renderWithProviders(<RecordSession />, { route: '/record?exercise=bike' })
+
+    const sheet = await screen.findByRole('dialog', { name: 'Session ended' })
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/home', { replace: true }))
+    const { pending } = useMutationQueueStore.getState()
+    expect(pending).toHaveLength(1)
+    expect(pending[0].method).toBe(queueKey(WorkoutService.method.createWorkout))
+    const queued = JSON.parse(pending[0].request)
+    expect(queued.workoutName).toBe('Bike commute')
+    expect(JSON.parse(queued.recordingJson).phases[0].exerciseId).toBe('bike')
+    expect(timedCircuit.clear).toHaveBeenCalledOnce()
+    expect(queuedWhenCleared).toBe(1)
+    expect(useConnectionStore.getState().online).toBe(false)
+    expect(useToastStore.getState().toast?.message).toBe(
+      'Workout saved on this device. It will sync when you are back online.',
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // An answer without an id saved nothing, so the recording stays to retry.
+  it('keeps the session when the save answers without an id', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    vi.mocked(getExercise).mockResolvedValue({ exercise: bike } as never)
+    vi.mocked(timedCircuit.read).mockResolvedValue({ recording: recorded({ endedAt: 1_120_000 }) })
+    vi.mocked(createWorkout).mockResolvedValue({ workoutId: ' ' } as never)
+    renderWithProviders(<RecordSession />, { route: '/record?exercise=bike' })
+
+    const sheet = await screen.findByRole('dialog', { name: 'Session ended' })
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The session could not be saved')
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(timedCircuit.clear).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(useMutationQueueStore.getState().pending).toHaveLength(0)
   })
 
   it('reads location refusal as a reason rather than as a recording failure', async () => {
