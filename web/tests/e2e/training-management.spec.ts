@@ -553,6 +553,63 @@ test.describe('routine lifecycle', () => {
     }
   })
 
+  // The view screen saves a reorder on the spot, so a refusal has to undo it
+  // there: keeping the new order would read as saved until the next load.
+  test('saves a reorder from the view screen and undoes a refused one @mutation', async ({
+    page,
+  }) => {
+    test.info().annotations.push(allowRuntimeErrors)
+    const routineName = uniqueName('E2E View Order')
+
+    try {
+      await page.goto('/routines/create')
+      await startRoutine(page, 'Blank')
+      await page.getByLabel('Routine name').fill(routineName)
+      const first = await addRoutineExercise(page)
+      const second = await addRoutineExercise(page)
+      await page.getByRole('button', { name: 'Create routine' }).click()
+      await expect(page).toHaveURL(/\/routines$/)
+
+      await page.getByLabel('Search routines').fill(routineName)
+      await page.getByRole('heading', { name: routineName }).click()
+      const rows = page.getByRole('listitem')
+      await expect(rows.first()).toContainText(first)
+
+      const saved = page.waitForResponse('**/api.v1.RoutineService/UpdateExerciseOrder')
+      await page.getByRole('button', { name: 'Reorder exercise' }).first().press('ArrowDown')
+      await expect(rows.first()).toContainText(second)
+      expect((await saved).ok()).toBe(true)
+
+      await page.reload()
+      await expect(rows.first()).toContainText(second)
+
+      await page.route('**/api.v1.RoutineService/UpdateExerciseOrder', async (route) => {
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'internal', message: 'internal error' }),
+        })
+      })
+      await page.getByRole('button', { name: 'Reorder exercise' }).first().press('ArrowDown')
+
+      await expect(page.getByRole('alert')).toBeVisible()
+      await expect(rows.first()).toContainText(second)
+      await page.unroute('**/api.v1.RoutineService/UpdateExerciseOrder')
+      await page.reload()
+      await expect(rows.first()).toContainText(second)
+    } finally {
+      await page.goto('/routines')
+      await page.getByLabel('Search routines').fill(routineName)
+      const saved = page.getByRole('heading', { name: routineName })
+      const noRoutines = page.getByRole('heading', { name: 'No matching routines' })
+      if (await foundInSearch(saved, noRoutines)) {
+        await saved.click()
+        await page.getByRole('button', { name: 'Delete' }).click()
+        await acceptConfirmDialog(page, 'Delete')
+      }
+    }
+  })
+
   // The form's chrome: a save that a long routine cannot scroll away from, and
   // one way out — the nav bar's back row, which is the only one now that the
   // form's own "Cancel" is gone from the slot right beside it.
