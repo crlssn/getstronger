@@ -27,6 +27,12 @@
   @apply w-[86%] max-w-96 shrink-0 snap-start;
 }
 
+/* A lone panel has nothing to peek at, so it spans the gutter like the cards
+ * above and below it. */
+.only {
+  @apply w-full max-w-none;
+}
+
 /* Dots are the tap-target floor square with the indicator drawn inside them,
  * so a 6px dot is still something a thumb can hit — and the row is pulled in
  * at both ends, because the empty half of that target is not spacing anybody

@@ -6,6 +6,7 @@ import { describe, expect, test, vi } from 'vitest'
 
 import { renderWithProviders as render } from '@/ui/testing'
 import { AppCarousel } from './AppCarousel'
+import styles from './AppCarousel.module.css'
 
 const slides = [
   { key: 'a', label: 'Lower body', content: <p>Lower body</p> },
@@ -72,5 +73,21 @@ describe('AppCarousel', () => {
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Your routines' })).toBeInTheDocument()
+  })
+
+  // The peek width says "swipe for more"; with nothing to swipe to it is just
+  // a card short of the ones around it.
+  test('gives a single panel the full width', () => {
+    render(<AppCarousel label="Your routines" slides={slides.slice(0, 1)} />)
+
+    expect(screen.getByRole('listitem')).toHaveClass(styles.only)
+  })
+
+  test('keeps the peek width while there is more than one panel', () => {
+    render(<AppCarousel label="Your routines" slides={slides} />)
+
+    for (const slide of screen.getAllByRole('listitem')) {
+      expect(slide).not.toHaveClass(styles.only)
+    }
   })
 })

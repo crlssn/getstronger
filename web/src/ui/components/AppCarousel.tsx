@@ -100,7 +100,7 @@ export const AppCarousel = ({ label, slides, className }: Props) => {
     <div className={cn(styles.carousel, className)}>
       <ul ref={track} aria-label={label} className={styles.track}>
         {slides.map((slide) => (
-          <li key={slide.key} className={styles.slide}>
+          <li key={slide.key} className={cn(styles.slide, slides.length === 1 && styles.only)}>
             {slide.content}
           </li>
         ))}
