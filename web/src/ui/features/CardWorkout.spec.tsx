@@ -324,6 +324,14 @@ describe('CardWorkout', () => {
       expect(screen.getByText(/1 exercise ·/)).toHaveTextContent('1 exercise · 1 set')
     })
 
+    // The line truncates from the end, and when the session ran is what a
+    // reader scrolling the feed asks first, so it is the last thing to go.
+    test('leads the numbers with when the session ran', () => {
+      render(<CardWorkout compact workout={ran({ finishedAt: { seconds: 1597397400n } })} />)
+
+      expect(screen.getByText(/5.2 km/)).toHaveTextContent(/^14 Aug 2020 · 5.2 km · /)
+    })
+
     test('counts the ground a session covered', () => {
       render(<CardWorkout compact workout={ran()} />)
 

@@ -41,12 +41,18 @@
 }
 
 /* The account, beside the session rather than on a row of its own. It keeps a
-   thumb-sized hit area on both axes without taking the type of the name. */
+   thumb-sized hit area on both axes without taking the type of the name, and
+   gives way four times as fast: a 30-character handle hid the name outright. */
 .feedTitle a {
-  @apply -my-3 inline-flex min-h-(--size-control-sm) min-w-(--size-control-sm) shrink-0 items-center truncate py-3 text-meta font-semibold text-text-subtle hover:text-ink-strong;
+  @apply -my-3 inline-flex min-h-(--size-control-sm) min-w-(--size-control-sm) shrink-4 items-center py-3 text-meta font-semibold text-text-subtle hover:text-ink-strong;
 }
 
-/* Volume, sets, when — one line, truncated rather than wrapped, so every card
+/* A flex container does not ellipsize its own text, so the span does. */
+.feedTitle a > span {
+  @apply truncate;
+}
+
+/* When, volume, sets — one line, truncated rather than wrapped, so every card
    in the feed is the same height. */
 .feedMeta {
   @apply truncate text-meta font-medium text-text-subtle;
