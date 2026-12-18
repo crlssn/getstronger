@@ -41,6 +41,21 @@ import { useSortable } from '@/utils/useSortable'
 import { useLeave } from '@/utils/useLeave'
 import styles from './ViewRoutine.module.css'
 
+/**
+ * The block entry behind row `index` of a single-block routine. A drag reorders
+ * the rows and not the block, so the nth occurrence of an exercise is matched
+ * rather than the nth entry.
+ */
+const prescribedAt = (
+  exercises: Exercise[],
+  entries: RoutineExercise[],
+  index: number,
+): RoutineExercise | undefined => {
+  const id = exercises[index]?.id
+  const occurrence = exercises.slice(0, index).filter((exercise) => exercise.id === id).length
+  return entries.filter((entry) => entry.exercise?.id === id)[occurrence]
+}
+
 // Matches the estimate on the home screen's up-next card.
 const minutesPerExercise = 8
 const minimumEstimatedMinutes = 30
@@ -338,7 +353,13 @@ export const ViewRoutine = () => {
         ) : (
           <ol ref={list} className={styles.exerciseList}>
             {routine.exercises.map((exercise, index) =>
-              exerciseRow(exercise, index, true, `${exercise.id}-${index}`),
+              exerciseRow(
+                exercise,
+                index,
+                true,
+                `${exercise.id}-${index}`,
+                prescribedAt(routine.exercises, groups[0]?.exercises ?? [], index),
+              ),
             )}
           </ol>
         )}

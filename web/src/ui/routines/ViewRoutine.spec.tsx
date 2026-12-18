@@ -21,6 +21,7 @@ import { GetPreviousWorkoutSetsResponseSchema } from '@/proto/api/v1/exercise_se
 import {
   DeleteRoutineResponseSchema,
   GetRoutineResponseSchema,
+  RoutineExerciseTracking,
   RoutineGroupSchema,
   UpdateExerciseOrderResponseSchema,
 } from '@/proto/api/v1/routine_service_pb'
@@ -126,6 +127,83 @@ describe('ViewRoutine', () => {
 
     // The heaviest set of the two, not the last logged.
     expect(await screen.findByText('2 sets · Last: 100 kg × 5')).toBeInTheDocument()
+  })
+
+  // A single straight block is the default shape, and its rows used to show
+  // last session's set count where the plan's belonged.
+  describe('a single block', () => {
+    beforeEach(() => {
+      mocked.getRoutine.mockResolvedValue(
+        create(GetRoutineResponseSchema, {
+          routine: {
+            ...routine(),
+            groups: [
+              create(RoutineGroupSchema, {
+                id: 'a',
+                mode: RoutineGroupMode.STRAIGHT,
+                exercises: [
+                  {
+                    exercise: { id: 'bench' },
+                    tracking: RoutineExerciseTracking.SETS,
+                    sets: 3,
+                    restSeconds: 90,
+                  },
+                  {
+                    exercise: { id: 'dips' },
+                    tracking: RoutineExerciseTracking.SETS,
+                    sets: 4,
+                    restSeconds: 60,
+                  },
+                ],
+              }),
+            ],
+          },
+        }),
+      )
+    })
+
+    test('shows what each row prescribes above what last happened', async () => {
+      mocked.getPreviousWorkoutSets.mockResolvedValue(
+        create(GetPreviousWorkoutSetsResponseSchema, {
+          exerciseSets: [
+            {
+              exercise: {
+                id: 'bench',
+                name: 'Bench press',
+                metrics: [ExerciseMetric.WEIGHT, ExerciseMetric.REPS],
+              },
+              sets: Array.from({ length: 6 }, (_, index) => ({
+                id: `s${index}`,
+                weight: 46,
+                reps: 8,
+              })),
+            },
+          ],
+        }),
+      )
+      render()
+
+      const rows = await screen.findAllByRole('listitem')
+      expect(rows[0]).toHaveTextContent('3 sets · 1:30 rest')
+      expect(await within(rows[0]).findByText('6 sets · Last: 46 kg × 8')).toBeInTheDocument()
+      expect(rows[1]).toHaveTextContent('4 sets · 1:00 rest')
+    })
+
+    test('keeps each prescription on its exercise after a reorder', async () => {
+      render()
+
+      const [benchHandle] = await screen.findAllByRole('button', { name: 'Reorder exercise' })
+      if (!benchHandle) throw new Error('no handle')
+      benchHandle.focus()
+      await userEvent.keyboard('{ArrowDown}')
+
+      await waitFor(() => expect(mocked.updateExerciseOrder).toHaveBeenCalled())
+      const rows = screen.getAllByRole('listitem')
+      expect(rows[0]).toHaveTextContent('Dips')
+      expect(rows[0]).toHaveTextContent('4 sets · 1:00 rest')
+      expect(rows[1]).toHaveTextContent('Bench press')
+      expect(rows[1]).toHaveTextContent('3 sets · 1:30 rest')
+    })
   })
 
   test('falls back to tags for an exercise never trained', async () => {
