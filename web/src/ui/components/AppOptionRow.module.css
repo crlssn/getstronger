@@ -1,7 +1,8 @@
 @reference '../../assets/base.css';
 
+/* A white fill, because on the light canvas the border alone all but vanishes. */
 .row {
-  @apply flex min-h-16 w-full items-center gap-3 rounded-control border border-border px-4 py-3 text-left transition;
+  @apply flex min-h-16 w-full items-center gap-3 rounded-control border border-border bg-surface px-4 py-3 text-left transition;
 }
 
 /* The edge only, and pointer only. A hover fill was the same tint as
@@ -17,7 +18,7 @@
 /* Inside a list that already draws its own dividers, a border per row would
  * double every line between them. */
 .flat {
-  @apply rounded-none border-0 px-0;
+  @apply rounded-none border-0 bg-transparent px-0;
 }
 
 /* A step darker than the hover tint above, so being chosen and being pointed

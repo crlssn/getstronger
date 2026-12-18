@@ -80,6 +80,17 @@ const palette = (block: string | undefined): Palette =>
 const light = palette(/@theme static \{([^}]+)\}/.exec(theme)?.[1])
 const dark = palette(/:root\[data-theme='dark'\] \{([^}]+)\}/.exec(theme)?.[1])
 
+// The fill and border tokens AppOptionRow's `.row` applies, read from its module.
+const optionRowClasses = (
+  /\.row \{\s*@apply ([^;]+);/.exec(
+    readFileSync(join(import.meta.dirname, 'components', 'AppOptionRow.module.css'), 'utf8'),
+  )?.[1] ?? ''
+).split(' ')
+const optionRow = {
+  border: optionRowClasses.find((name) => name.startsWith('border-'))?.slice('border-'.length) ?? '',
+  fill: optionRowClasses.find((name) => name.startsWith('bg-'))?.slice('bg-'.length),
+}
+
 // A value is a hex colour or an `rgb(r g b / a)`; alpha is composited onto
 // the fill before measuring, which is what the eye and the auditors both see.
 const channels = (value: string): { alpha: number; rgb: [number, number, number] } => {
@@ -136,6 +147,18 @@ describe.each([
   test('the countdown groove reads on the ink it is cut into', () => {
     expect(tokens['ink-track'], 'ink-track').toBeDefined()
     expect(contrast(tokens['ink-track'], tokens['ink'])).toBeGreaterThanOrEqual(1.5)
+  })
+
+  // A standalone option row sits on the canvas with no shadow, so its fill or
+  // its border is the only edge it has. Either must stand off the canvas at
+  // least as far as a card's white does.
+  test('a standalone option row stands off the canvas as far as a card does', () => {
+    const fill = optionRow.fill ?? 'canvas'
+    const edge = Math.max(
+      contrast(tokens[fill], tokens['canvas']),
+      contrast(tokens[optionRow.border], tokens['canvas']),
+    )
+    expect(edge).toBeGreaterThanOrEqual(contrast(tokens['surface'], tokens['canvas']))
   })
 
   // A scrim dims the page under a sheet. Ink inverts, so a scrim mixed from
