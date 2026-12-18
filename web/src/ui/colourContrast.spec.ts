@@ -87,7 +87,8 @@ const optionRowClasses = (
   )?.[1] ?? ''
 ).split(' ')
 const optionRow = {
-  border: optionRowClasses.find((name) => name.startsWith('border-'))?.slice('border-'.length) ?? '',
+  border:
+    optionRowClasses.find((name) => name.startsWith('border-'))?.slice('border-'.length) ?? '',
   fill: optionRowClasses.find((name) => name.startsWith('bg-'))?.slice('bg-'.length),
 }
 
