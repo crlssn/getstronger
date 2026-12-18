@@ -454,6 +454,39 @@ test.describe('routine lifecycle', () => {
     await expect(page.getByRole('status')).toContainText('Routine deleted')
   })
 
+  // A single straight block is the default shape, and its view screen used to
+  // show last session's set count where the prescribed sets belonged.
+  test('shows a single-block routine’s prescription on its view screen @mutation', async ({
+    page,
+  }) => {
+    const routineName = uniqueName('E2E Prescribed')
+
+    try {
+      await page.goto('/routines/create')
+      await startRoutine(page, 'Blank')
+      await page.getByLabel('Routine name').fill(routineName)
+      const first = await addRoutineExercise(page)
+      const second = await addRoutineExercise(page)
+      await exerciseChip(page, first).click()
+      await stepRest(page, 'Rest between sets', 'Add', 7)
+      await closeSheet(page)
+      await page.getByRole('button', { name: 'Create routine' }).click()
+
+      await expect(page).toHaveURL(/\/routines$/)
+      await page.getByLabel('Search routines').fill(routineName)
+      await page.getByRole('heading', { name: routineName }).click()
+
+      const rows = page.getByRole('listitem')
+      await expect(rows).toHaveCount(2)
+      await expect(rows.nth(0)).toContainText(first)
+      await expect(rows.nth(0)).toContainText('3 sets · 5:00 rest')
+      await expect(rows.nth(1)).toContainText(second)
+      await expect(rows.nth(1)).toContainText('3 sets · 1:30 rest')
+    } finally {
+      await deleteRoutine(page, routineName)
+    }
+  })
+
   // The list's overflow menu used to be a hand-rolled <details>: it stayed open
   // until the same three dots were tapped again, and its panel opened upward
   // inside a card that clipped it.
