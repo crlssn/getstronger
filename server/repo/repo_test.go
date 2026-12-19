@@ -524,17 +524,19 @@ func (s *repoSuite) TestCompareEmailAndPassword() {
 func (s *repoSuite) TestCompareEmailAndPasswordHidesUnregisteredEmails() {
 	hashed := repo.MustHashPassword("actual_password")
 
-	comparison := time.Hour
+	// Interleaved and taken at their fastest, so a burst of load from parallel
+	// packages slows both sides rather than only the baseline.
+	comparison, unregistered := time.Hour, time.Hour
 	for range 3 {
 		start := time.Now()
 		_ = bcrypt.CompareHashAndPassword(hashed, []byte("wrong_password"))
 		comparison = min(comparison, time.Since(start))
-	}
 
-	start := time.Now()
-	err := s.repo.CompareEmailAndPassword(context.Background(), gofakeit.Email(), "wrong_password")
-	unregistered := time.Since(start)
-	s.Require().ErrorIs(err, sql.ErrNoRows)
+		start = time.Now()
+		err := s.repo.CompareEmailAndPassword(context.Background(), gofakeit.Email(), "wrong_password")
+		unregistered = min(unregistered, time.Since(start))
+		s.Require().ErrorIs(err, sql.ErrNoRows)
+	}
 
 	// Half a comparison sits far above the sub-millisecond lookup an early
 	// return takes and far below the work this path should be doing.

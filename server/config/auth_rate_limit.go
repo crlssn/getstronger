@@ -13,26 +13,38 @@ import (
 const (
 	defaultSourceAttempts  = 120
 	defaultAccountAttempts = 10
-	defaultAccountWindow   = 15 * time.Minute
+	// Ten sources' worth of the per-source allowance before the account itself stops.
+	defaultAccountCeilingAttempts = 100
+	defaultAccountWindow          = 15 * time.Minute
 )
 
 var errPositiveRateLimit = errors.New("attempts must be positive and windows at least one second")
 
 // AuthRateLimit holds deployment-wide policy; every replica must use the same values.
 type AuthRateLimit struct {
-	SourceAttempts  int
-	SourceWindow    time.Duration
-	AccountAttempts int
-	AccountWindow   time.Duration
-	TrustedProxies  []netip.Prefix
+	SourceAttempts int
+	SourceWindow   time.Duration
+	// AccountAttempts bounds one source's tries at one account; AccountCeilingAttempts
+	// bounds every source's together, so spread-out guessing still stops.
+	AccountAttempts        int
+	AccountCeilingAttempts int
+	AccountWindow          time.Duration
+	TrustedProxies         []netip.Prefix
 }
 
 // NewAuthRateLimit refuses invalid overrides instead of silently disabling protection.
 func NewAuthRateLimit() (*AuthRateLimit, error) {
-	c := &AuthRateLimit{SourceAttempts: defaultSourceAttempts, SourceWindow: time.Minute, AccountAttempts: defaultAccountAttempts, AccountWindow: defaultAccountWindow}
+	c := &AuthRateLimit{
+		SourceAttempts:         defaultSourceAttempts,
+		SourceWindow:           time.Minute,
+		AccountAttempts:        defaultAccountAttempts,
+		AccountCeilingAttempts: defaultAccountCeilingAttempts,
+		AccountWindow:          defaultAccountWindow,
+	}
 	for name, value := range map[string]*int{
-		"AUTH_RATE_SOURCE_ATTEMPTS":  &c.SourceAttempts,
-		"AUTH_RATE_ACCOUNT_ATTEMPTS": &c.AccountAttempts,
+		"AUTH_RATE_SOURCE_ATTEMPTS":          &c.SourceAttempts,
+		"AUTH_RATE_ACCOUNT_ATTEMPTS":         &c.AccountAttempts,
+		"AUTH_RATE_ACCOUNT_CEILING_ATTEMPTS": &c.AccountCeilingAttempts,
 	} {
 		if raw := os.Getenv(name); raw != "" {
 			n, err := strconv.Atoi(raw)
