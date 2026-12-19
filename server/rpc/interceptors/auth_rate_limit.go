@@ -25,7 +25,9 @@ import (
 
 type authAttempts interface {
 	ConsumeAuthAttempt(ctx context.Context, key string, limit int, window time.Duration) (bool, error)
-	PasswordResetAccount(ctx context.Context, token uuid.UUID) (uuid.UUID, error)
+	RefundAuthAttempt(ctx context.Context, key string) error
+	ClearAuthAttempt(ctx context.Context, key string) error
+	PasswordResetAccount(ctx context.Context, token uuid.UUID) (uuid.UUID, string, error)
 }
 
 type authRateLimit struct {
@@ -44,19 +46,18 @@ func (a *authRateLimit) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if requiresAuth(a.log, req.Spec()) {
 			return next(ctx, req)
 		}
-		if err := a.source(ctx, req.Peer().Addr, req.Header()); err != nil {
+		source := authSourceAddress(req.Peer().Addr, req.Header(), a.policy.TrustedProxies)
+		if err := a.source(ctx, source); err != nil {
 			return nil, err
 		}
-		subject, err := a.accountSubject(ctx, req.Any())
-		if err != nil {
-			return nil, a.storageError(err)
+		switch msg := req.Any().(type) {
+		case *apiv1.LoginRequest:
+			return a.login(ctx, req, next, source, account.NormalizeEmailAddress(msg.GetEmail()))
+		case *apiv1.UpdatePasswordRequest:
+			return a.updatePassword(ctx, req, next, source, msg.GetToken())
+		default:
+			return next(ctx, req)
 		}
-		if subject != "" {
-			if err := a.consume(ctx, subject, a.policy.AccountAttempts, a.policy.AccountWindow); err != nil {
-				return nil, err
-			}
-		}
-		return next(ctx, req)
 	}
 }
 
@@ -67,7 +68,7 @@ func (a *authRateLimit) WrapStreamingClient(next connect.StreamingClientFunc) co
 func (a *authRateLimit) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		if !requiresAuth(a.log, conn.Spec()) {
-			if err := a.source(ctx, conn.Peer().Addr, conn.RequestHeader()); err != nil {
+			if err := a.source(ctx, authSourceAddress(conn.Peer().Addr, conn.RequestHeader(), a.policy.TrustedProxies)); err != nil {
 				return err
 			}
 		}
@@ -75,37 +76,72 @@ func (a *authRateLimit) WrapStreamingHandler(next connect.StreamingHandlerFunc) 
 	}
 }
 
-func (a *authRateLimit) source(ctx context.Context, peer string, header http.Header) error {
-	return a.consume(ctx, "source:"+authSourceAddress(peer, header, a.policy.TrustedProxies), a.policy.SourceAttempts, a.policy.SourceWindow)
+func (a *authRateLimit) source(ctx context.Context, source string) error {
+	return a.consume(ctx, "source:"+source, a.policy.SourceAttempts, a.policy.SourceWindow)
 }
 
-func (a *authRateLimit) accountSubject(ctx context.Context, message any) (string, error) {
-	switch msg := message.(type) {
-	case *apiv1.LoginRequest:
-		return "login:" + account.NormalizeEmailAddress(msg.GetEmail()), nil
-	case *apiv1.UpdatePasswordRequest:
-		token, err := uuid.FromString(msg.GetToken())
-		if err != nil {
-			return "reset:invalid", nil //nolint:nilerr // Validation rejects it after the source reservation.
-		}
-		id, err := a.store.PasswordResetAccount(ctx, token)
-		if errors.Is(err, sql.ErrNoRows) {
-			return "reset-token:" + token.String(), nil
-		}
-		if err != nil {
-			return "", fmt.Errorf("resolve password reset account: %w", err)
-		}
-		return "reset-account:" + id.String(), nil
-	default:
-		return "", nil
+// Keying the strict allowance on the source as well keeps a guesser elsewhere
+// from spending the owner's; the ceiling still stops guessing spread over many.
+func loginSourceSubject(address, source string) string {
+	return "login-source:" + source + "\n" + address
+}
+
+func loginAccountSubject(address string) string {
+	return "login:" + address
+}
+
+// login reserves before the handler so a concurrent burst cannot slip past the
+// limit, and refunds a success so only failed attempts are counted.
+func (a *authRateLimit) login(ctx context.Context, req connect.AnyRequest, next connect.UnaryFunc, source, address string) (connect.AnyResponse, error) {
+	if err := a.consume(ctx, loginSourceSubject(address, source), a.policy.AccountAttempts, a.policy.AccountWindow); err != nil {
+		return nil, err
 	}
+	if err := a.consume(ctx, loginAccountSubject(address), a.policy.AccountCeilingAttempts, a.policy.AccountWindow); err != nil {
+		return nil, err
+	}
+	res, err := next(ctx, req)
+	if err == nil {
+		a.release(ctx, a.store.RefundAuthAttempt, loginSourceSubject(address, source), "Refund login attempt for source")
+		a.release(ctx, a.store.RefundAuthAttempt, loginAccountSubject(address), "Refund login attempt for account")
+	}
+	return res, err
+}
+
+// updatePassword counts per account across token rotation. A successful reset
+// lifts the account's ceiling and the resetting source's own login lock.
+func (a *authRateLimit) updatePassword(ctx context.Context, req connect.AnyRequest, next connect.UnaryFunc, source, rawToken string) (connect.AnyResponse, error) {
+	token, err := uuid.FromString(rawToken)
+	if err != nil {
+		// Validation rejects it after the reservation.
+		if reserveErr := a.consume(ctx, "reset:invalid", a.policy.AccountAttempts, a.policy.AccountWindow); reserveErr != nil {
+			return nil, reserveErr
+		}
+		return next(ctx, req)
+	}
+	id, address, err := a.store.PasswordResetAccount(ctx, token)
+	if errors.Is(err, sql.ErrNoRows) {
+		if reserveErr := a.consume(ctx, "reset-token:"+token.String(), a.policy.AccountAttempts, a.policy.AccountWindow); reserveErr != nil {
+			return nil, reserveErr
+		}
+		return next(ctx, req)
+	}
+	if err != nil {
+		return nil, a.storageError(fmt.Errorf("resolve password reset account: %w", err))
+	}
+	if err := a.consume(ctx, "reset-account:"+id.String(), a.policy.AccountAttempts, a.policy.AccountWindow); err != nil {
+		return nil, err
+	}
+	res, err := next(ctx, req)
+	if err == nil {
+		address = account.NormalizeEmailAddress(address)
+		a.release(ctx, a.store.ClearAuthAttempt, loginAccountSubject(address), "Clear login ceiling after password reset")
+		a.release(ctx, a.store.ClearAuthAttempt, loginSourceSubject(address, source), "Clear source login lock after password reset")
+	}
+	return res, err
 }
 
 func (a *authRateLimit) consume(ctx context.Context, subject string, attempts int, window time.Duration) error {
-	// A domain-separated HMAC keeps low-entropy emails and IPs out of the table.
-	mac := hmac.New(sha256.New, a.key)
-	_, _ = mac.Write([]byte("auth-rate-limit:" + subject))
-	allowed, err := a.store.ConsumeAuthAttempt(ctx, hex.EncodeToString(mac.Sum(nil)), attempts, window)
+	allowed, err := a.store.ConsumeAuthAttempt(ctx, a.digest(subject), attempts, window)
 	if err != nil {
 		return a.storageError(err)
 	}
@@ -113,6 +149,23 @@ func (a *authRateLimit) consume(ctx context.Context, subject string, attempts in
 		return connect.NewError(connect.CodeResourceExhausted, errAuthRateLimited)
 	}
 	return nil
+}
+
+// release runs after the handler has answered, so a failure costs the athlete
+// one attempt at most and is logged instead of failing the response.
+func (a *authRateLimit) release(ctx context.Context, store func(context.Context, string) error, subject, action string) {
+	err := store(ctx, a.digest(subject))
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return
+	}
+	a.log.Error(action, zap.Error(err))
+}
+
+// A domain-separated HMAC keeps low-entropy emails and IPs out of the table.
+func (a *authRateLimit) digest(subject string) string {
+	mac := hmac.New(sha256.New, a.key)
+	_, _ = mac.Write([]byte("auth-rate-limit:" + subject))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 var errAuthRateLimited = errors.New("too many authentication attempts; try again later")

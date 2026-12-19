@@ -45,12 +45,13 @@ func TestAuthRateLimitRPC(t *testing.T) {
 	f.NewUser(factory.UserAuthID(known.ID))
 	other := f.NewAuth(factory.AuthEmail("other@example.test"), factory.AuthEmailVerified())
 	f.NewUser(factory.UserAuthID(other.ID))
-	policy := &config.AuthRateLimit{SourceAttempts: 120, SourceWindow: time.Minute, AccountAttempts: 2, AccountWindow: time.Minute}
-	first := authLimitServer(t, c.DB, policy, "192.0.2.1:1234")
-	second := authLimitServer(t, c.DB, policy, "192.0.2.2:5678")
-	clients := []apiv1connect.AuthServiceClient{
-		apiv1connect.NewAuthServiceClient(first.Client(), first.URL),
-		apiv1connect.NewAuthServiceClient(second.Client(), second.URL),
+	victim := f.NewAuth(factory.AuthEmail("victim@example.test"), factory.AuthEmailVerified())
+	f.NewUser(factory.UserAuthID(victim.ID))
+	policy := &config.AuthRateLimit{SourceAttempts: 120, SourceWindow: time.Minute, AccountAttempts: 2, AccountCeilingAttempts: 4, AccountWindow: time.Minute}
+	clients := make([]apiv1connect.AuthServiceClient, 0, 3)
+	for _, peer := range []string{"192.0.2.1:1234", "192.0.2.2:5678", "192.0.2.4:9012"} {
+		server := authLimitServer(t, c.DB, policy, peer)
+		clients = append(clients, apiv1connect.NewAuthServiceClient(server.Client(), server.URL))
 	}
 	login := func(client apiv1connect.AuthServiceClient, address, password string) error {
 		_, err := client.Login(ctx, connect.NewRequest(&apiv1.LoginRequest{Email: address, Password: password}))
@@ -62,7 +63,7 @@ func TestAuthRateLimitRPC(t *testing.T) {
 	refusals := make([]string, 0, 2)
 	for _, address := range []string{"known@example.test", "unknown@example.test"} {
 		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(login(clients[0], address, "wrong")))
-		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(login(clients[1], strings.ToUpper(address), "wrong")))
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(login(clients[0], strings.ToUpper(address), "wrong")))
 		err := login(clients[0], address, "wrong")
 		require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err))
 		refusals = append(refusals, err.Error())
@@ -72,6 +73,10 @@ func TestAuthRateLimitRPC(t *testing.T) {
 	_, err := c.DB.ExecContext(ctx, "UPDATE auth_rate_limits SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second'")
 	require.NoError(t, err)
 	require.NoError(t, login(clients[1], "known@example.test", "password"))
+
+	t.Run("another source's failures leave the owner signing in", func(t *testing.T) {
+		ownerOutlastsGuesser(t, c.DB, clients, victim.ID, login)
+	})
 
 	t.Run("password update follows the account across token rotation", func(t *testing.T) {
 		token := uuid.Must(uuid.NewV4())
@@ -121,6 +126,34 @@ func TestAuthRateLimitRPC(t *testing.T) {
 	})
 }
 
+// ownerOutlastsGuesser is #1828: one source's guesses spend only its own
+// allowance, the ceiling spans every source, and a reset lifts the owner's lock.
+func ownerOutlastsGuesser(t *testing.T, db *sql.DB, clients []apiv1connect.AuthServiceClient, victimID uuid.UUID, login func(apiv1connect.AuthServiceClient, string, string) error) {
+	t.Helper()
+	ctx := t.Context()
+	attacker, owner, elsewhere := clients[0], clients[1], clients[2]
+	for range 2 {
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(login(attacker, "victim@example.test", "wrong")))
+	}
+	require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(login(attacker, "victim@example.test", "wrong")))
+	require.NoError(t, login(owner, "victim@example.test", "password"), "the owner's source has its own budget")
+	for range 2 {
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(login(owner, "victim@example.test", "wrong")),
+			"a successful login spends nothing")
+	}
+	require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(login(elsewhere, "victim@example.test", "password")),
+		"failures from every source together reach the account-wide ceiling")
+
+	token := uuid.Must(uuid.NewV4())
+	_, err := db.ExecContext(ctx, "UPDATE auth SET password_reset_token = $1, password_reset_token_valid_until = CURRENT_TIMESTAMP + INTERVAL '1 hour' WHERE id = $2", token, victimID)
+	require.NoError(t, err)
+	_, err = elsewhere.UpdatePassword(ctx, connect.NewRequest(&apiv1.UpdatePasswordRequest{Token: token.String(), Password: "newpassword", PasswordConfirmation: "newpassword"}))
+	require.NoError(t, err)
+	require.NoError(t, login(elsewhere, "VICTIM@example.test", "newpassword"), "a reset lifts the lock where it was made")
+	require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(login(attacker, "victim@example.test", "newpassword")),
+		"the guesser's own budget stays spent")
+}
+
 func authLimitServer(t *testing.T, db *sql.DB, policy *config.AuthRateLimit, peer string) *httptest.Server {
 	t.Helper()
 	log := zap.NewNop()
@@ -150,9 +183,13 @@ func (f *failingAuthAttempts) ConsumeAuthAttempt(context.Context, string, int, t
 	return false, f.err
 }
 
-func (f *failingAuthAttempts) PasswordResetAccount(context.Context, uuid.UUID) (uuid.UUID, error) {
-	return uuid.Nil, sql.ErrNoRows
+func (f *failingAuthAttempts) PasswordResetAccount(context.Context, uuid.UUID) (uuid.UUID, string, error) {
+	return uuid.Nil, "", sql.ErrNoRows
 }
+
+func (f *failingAuthAttempts) RefundAuthAttempt(context.Context, string) error { return f.err }
+
+func (f *failingAuthAttempts) ClearAuthAttempt(context.Context, string) error { return f.err }
 
 var errTestAuthStorage = errors.New("database private detail")
 
@@ -211,9 +248,13 @@ func (b *budgetedAuthAttempts) ConsumeAuthAttempt(context.Context, string, int, 
 	return true, nil
 }
 
-func (b *budgetedAuthAttempts) PasswordResetAccount(context.Context, uuid.UUID) (uuid.UUID, error) {
-	return uuid.Nil, sql.ErrNoRows
+func (b *budgetedAuthAttempts) PasswordResetAccount(context.Context, uuid.UUID) (uuid.UUID, string, error) {
+	return uuid.Nil, "", sql.ErrNoRows
 }
+
+func (b *budgetedAuthAttempts) RefundAuthAttempt(context.Context, string) error { return nil }
+
+func (b *budgetedAuthAttempts) ClearAuthAttempt(context.Context, string) error { return nil }
 
 // rateLimitStreamingConn is the smallest connect.StreamingHandlerConn the
 // interceptor needs: it reads the spec, the peer and the request header.

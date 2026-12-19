@@ -67,3 +67,34 @@ func assertNoError(t *testing.T, err error) bool {
 	}
 	return true
 }
+
+func TestAuthAttemptRefundAndClear(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	c := container.NewContainer(ctx)
+	t.Cleanup(func() { require.NoError(t, c.Terminate(context.Background())) })
+	r := repo.New(c.DB)
+	consume := func(key string) bool {
+		allowed, err := r.ConsumeAuthAttempt(ctx, key, 2, time.Minute)
+		require.NoError(t, err)
+		return allowed
+	}
+
+	require.True(t, consume("refunded"))
+	require.True(t, consume("refunded"))
+	require.NoError(t, r.RefundAuthAttempt(ctx, "refunded"))
+	require.True(t, consume("refunded"), "a refund returns the reservation")
+	require.False(t, consume("refunded"))
+	require.NoError(t, r.RefundAuthAttempt(ctx, "refunded"))
+	require.NoError(t, r.RefundAuthAttempt(ctx, "refunded"))
+	var count int
+	require.NoError(t, c.DB.QueryRowContext(ctx, "SELECT count(*) FROM auth_rate_limits WHERE key = 'refunded'").Scan(&count))
+	require.Zero(t, count, "the last refund removes the counter")
+	require.NoError(t, r.RefundAuthAttempt(ctx, "refunded"), "refunding a missing counter is a no-op")
+
+	require.True(t, consume("cleared"))
+	require.True(t, consume("cleared"))
+	require.False(t, consume("cleared"))
+	require.NoError(t, r.ClearAuthAttempt(ctx, "cleared"))
+	require.True(t, consume("cleared"), "a cleared counter starts a fresh window")
+}
