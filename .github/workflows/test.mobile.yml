@@ -16,6 +16,7 @@ on:
       - ready_for_review
     paths:
       - '.github/workflows/test.mobile.yml'
+      - 'scripts/js_audit.sh'
       - 'mobile/**'
 
 permissions:
@@ -63,6 +64,12 @@ jobs:
       - name: Install mobile dependencies
         working-directory: mobile
         run: bun install --frozen-lockfile
+
+      # Fails on a high or critical advisory in a production dependency, and
+      # annotates the run with any in dev tooling.
+      - name: Audit dependencies
+        working-directory: mobile
+        run: ../scripts/js_audit.sh
 
       # Regenerates android/capacitor-cordova-android-plugins, which
       # settings.gradle includes. The update also copies the web bundle, but a

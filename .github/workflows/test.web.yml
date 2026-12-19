@@ -12,6 +12,7 @@ on:
       - ready_for_review
     paths:
       - '.github/workflows/test.web.yml'
+      - 'scripts/js_audit.sh'
       - 'web/**'
 
 permissions:
@@ -45,6 +46,12 @@ jobs:
       - name: Install dependencies
         working-directory: ./web
         run: bun install --frozen-lockfile
+
+      # Fails on a high or critical advisory in a production dependency, and
+      # annotates the run with any in dev tooling.
+      - name: Audit dependencies
+        working-directory: ./web
+        run: ../scripts/js_audit.sh
 
       - name: Run linter
         working-directory: ./web
