@@ -266,7 +266,7 @@ func (s *authSuite) TestSignupRefusesACaseVariantOfARegisteredEmail() {
 	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
 	address := strings.ToLower(gofakeit.Email())
 
-	auth := s.factory.NewAuth(factory.AuthEmail(address))
+	auth := s.factory.NewAuth(factory.AuthEmail(address), factory.AuthEmailVerified())
 	s.factory.NewUser(factory.UserAuthID(auth.ID))
 	s.mocks.email.EXPECT().SendVerification(gomock.Any(), gomock.Any()).Times(0)
 
@@ -287,6 +287,115 @@ func (s *authSuite) TestSignupRefusesACaseVariantOfARegisteredEmail() {
 	).Count(ctx, bob.NewDB(s.container.DB))
 	s.Require().NoError(err)
 	s.Require().Equal(int64(1), count)
+
+	// A verified account keeps its password whatever a later signup typed.
+	row, err := models.FindAuth(ctx, bob.NewDB(s.container.DB), auth.ID)
+	s.Require().NoError(err)
+	s.Require().Equal(auth.Password, row.Password)
+	s.Require().Equal(auth.EmailToken, row.EmailToken)
+}
+
+// A second signup for an address nobody verified replaces the first: the
+// account that verifies is the one just signed up for, and the first signup's
+// link and password stop working.
+func (s *authSuite) TestSignupReplacesAnUnverifiedAccount() {
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	address := strings.ToLower(gofakeit.Email())
+
+	signup := func(password, name, username string) string {
+		var token string
+		s.mocks.email.EXPECT().
+			SendVerification(gomock.Any(), gomock.Any()).
+			Do(func(_ context.Context, req email.SendVerification) {
+				s.Require().Equal(address, req.Email)
+				token = req.Token
+			})
+
+		_, err := s.handler.Signup(ctx, &connect.Request[v1.SignupRequest]{
+			Msg: &v1.SignupRequest{
+				Email:                address,
+				Password:             password,
+				PasswordConfirmation: password,
+				Name:                 name,
+				Username:             username,
+			},
+		})
+		s.Require().NoError(err)
+		s.Require().NotEmpty(token)
+
+		return token
+	}
+
+	firstToken := signup("firstpw", "First Registrant", "first_registrant")
+	secondToken := signup("ownerpw", "Owner", "Owner")
+	s.Require().NotEqual(firstToken, secondToken)
+
+	_, err := s.handler.VerifyEmail(ctx, &connect.Request[v1.VerifyEmailRequest]{
+		Msg: &v1.VerifyEmailRequest{Token: firstToken},
+	})
+	s.Require().Equal(connect.CodeFailedPrecondition, connect.CodeOf(err))
+
+	_, err = s.handler.VerifyEmail(ctx, &connect.Request[v1.VerifyEmailRequest]{
+		Msg: &v1.VerifyEmailRequest{Token: secondToken},
+	})
+	s.Require().NoError(err)
+
+	_, err = s.handler.Login(ctx, &connect.Request[v1.LoginRequest]{
+		Msg: &v1.LoginRequest{Email: address, Password: "firstpw"},
+	})
+	s.Require().Equal(connect.CodeInvalidArgument, connect.CodeOf(err))
+
+	_, err = s.handler.Login(ctx, &connect.Request[v1.LoginRequest]{
+		Msg: &v1.LoginRequest{Email: address, Password: "ownerpw"},
+	})
+	s.Require().NoError(err)
+
+	auths, err := models.Auths.Query(
+		models.SelectWhere.Auths.Email.EQ(address),
+	).All(ctx, bob.NewDB(s.container.DB))
+	s.Require().NoError(err)
+	s.Require().Len(auths, 1)
+
+	user, err := auths[0].User().One(ctx, bob.NewDB(s.container.DB))
+	s.Require().NoError(err)
+	s.Require().Equal("Owner", user.Name)
+	s.Require().Equal("owner", user.Username)
+
+	// The first signup's username went with it, so someone else may take it.
+	taken, err := models.Users.Query(
+		models.SelectWhere.Users.Username.EQ("first_registrant"),
+	).Exists(ctx, bob.NewDB(s.container.DB))
+	s.Require().NoError(err)
+	s.Require().False(taken)
+}
+
+// A second signup for an unverified address still cannot take a username
+// another athlete holds.
+func (s *authSuite) TestSignupOverAnUnverifiedAccountRefusesATakenUsername() {
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	address := strings.ToLower(gofakeit.Email())
+
+	auth := s.factory.NewAuth(factory.AuthEmail(address), factory.AuthPassword("firstpw"))
+	s.factory.NewUser(factory.UserAuthID(auth.ID), factory.UserUsername("pending_handle"))
+	s.factory.NewUser(factory.UserUsername("held_handle"))
+	s.mocks.email.EXPECT().SendVerification(gomock.Any(), gomock.Any()).Times(0)
+
+	_, err := s.handler.Signup(ctx, &connect.Request[v1.SignupRequest]{
+		Msg: &v1.SignupRequest{
+			Email:                address,
+			Password:             "ownerpw",
+			PasswordConfirmation: "ownerpw",
+			Name:                 gofakeit.Name(),
+			Username:             "Held_Handle",
+		},
+	})
+	s.Require().Equal(rpc.Error(connect.CodeAlreadyExists, v1.Error_ERROR_USERNAME_TAKEN).Error(), err.Error())
+
+	// The refusal rolls back, so the pending signup is left as it was.
+	row, err := models.FindAuth(ctx, bob.NewDB(s.container.DB), auth.ID)
+	s.Require().NoError(err)
+	s.Require().Equal(auth.EmailToken, row.EmailToken)
+	s.Require().NoError(bcrypt.CompareHashAndPassword(row.Password, []byte("firstpw")))
 }
 
 func (s *authSuite) TestLogin() {

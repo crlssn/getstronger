@@ -241,6 +241,57 @@ func (s *repoSuite) TestCreateAuth() {
 	}
 }
 
+func (s *repoSuite) TestReopenUnverifiedAccount() {
+	ctx := context.Background()
+
+	s.Run("ok_unverified_account_reopened", func() {
+		resetToken := uuid.Must(uuid.NewV4())
+		auth := s.factory.NewAuth(
+			factory.AuthEmail(gofakeit.Email()),
+			factory.AuthPasswordResetToken(resetToken, time.Hour),
+			func(m *models.AuthSetter) { m.EmailVerified = omit.From(false) },
+		)
+		s.factory.NewUser(factory.UserAuthID(auth.ID))
+
+		reopened, err := s.repo.ReopenUnverifiedAccount(ctx, repo.ReopenUnverifiedAccountParams{
+			Email:    strings.ToUpper(auth.Email),
+			Password: "newpassword",
+			Name:     " New Name ",
+			Username: "New_Handle",
+		})
+		s.Require().NoError(err)
+		s.Require().Equal(auth.ID, reopened.ID)
+		s.Require().Equal("New Name", reopened.User.Name)
+		s.Require().Equal("new_handle", reopened.User.Username)
+
+		row, err := models.FindAuth(ctx, bob.NewDB(s.container.DB), auth.ID)
+		s.Require().NoError(err)
+		s.Require().NoError(bcrypt.CompareHashAndPassword(row.Password, []byte("newpassword")))
+		// Links sent to the earlier signup no longer reach the account.
+		s.Require().NotEqual(auth.EmailToken, row.EmailToken)
+		s.Require().Equal(row.EmailToken, reopened.EmailToken)
+		s.Require().True(row.PasswordResetToken.IsNull())
+	})
+
+	s.Run("err_email_verified", func() {
+		auth := s.factory.NewAuth(factory.AuthEmail(gofakeit.Email()), factory.AuthEmailVerified())
+		s.factory.NewUser(factory.UserAuthID(auth.ID))
+
+		_, err := s.repo.ReopenUnverifiedAccount(ctx, repo.ReopenUnverifiedAccountParams{
+			Email:    auth.Email,
+			Password: "newpassword",
+			Name:     "New Name",
+			Username: "verified_handle",
+		})
+		s.Require().ErrorIs(err, account.ErrEmailAlreadyRegistered)
+
+		row, err := models.FindAuth(ctx, bob.NewDB(s.container.DB), auth.ID)
+		s.Require().NoError(err)
+		s.Require().Equal(auth.Password, row.Password)
+		s.Require().Equal(auth.EmailToken, row.EmailToken)
+	})
+}
+
 // The application folds addresses on the way in, so a case-variant duplicate
 // can only arrive by racing the existence check. The index is what refuses it.
 func (s *repoSuite) TestAuthEmailIsUniqueCaseInsensitively() {

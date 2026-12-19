@@ -186,42 +186,54 @@ test.describe('guest authentication and routing', () => {
   test('treats one mailbox as one account whatever the case @mutation', async ({ page }) => {
     // Mail providers deliver Alice@example.com and alice@example.com to the
     // same inbox, so the app has to as well: the second signup must not open a
-    // second account, and the first must accept a lowercased login.
+    // second account. Nobody verified the first, so the second takes it over.
     test.slow()
     test.info().annotations.push(allowRuntimeErrors)
 
     const local = uniqueName('E2E-Case').replaceAll(' ', '-')
     const mixedCase = `${local}@Example.com`
-    const password = 'StrongPassword123!'
+    const firstPassword = 'StrongPassword123!'
+    const password = 'AnotherPassword123!'
     const username = `e2e.case.${Date.now()}`
 
     await page.goto('/signup')
     await page.getByLabel('Name', { exact: true }).fill('E2E Casing')
-    await page.getByLabel('Username').fill(username)
+    await page.getByLabel('Username').fill(`${username}.first`)
     await page.getByLabel('Email address').fill(mixedCase)
+    await page.getByLabel('Password', { exact: true }).fill(firstPassword)
+    await page.getByRole('button', { name: 'Create an account' }).click()
+    await expect(page).toHaveURL(/\/verify-email\/pending$/)
+    const firstToken = verificationToken(mixedCase)
+
+    // The same address lowercased is the same mailbox, so this signup reaches
+    // the account the first one opened rather than a second one.
+    await page.goto('/signup')
+    await page.getByLabel('Name', { exact: true }).fill('E2E Twin')
+    await page.getByLabel('Username').fill(username)
+    await page.getByLabel('Email address').fill(mixedCase.toLowerCase())
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Create an account' }).click()
     await expect(page).toHaveURL(/\/verify-email\/pending$/)
 
-    // The same address lowercased is the same mailbox. Signup answers the same
-    // way it answers any duplicate, so that it cannot be used to discover who
-    // is registered; what it must not do is open a second account.
-    await page.goto('/signup')
-    await page.getByLabel('Name', { exact: true }).fill('E2E Twin')
-    await page.getByLabel('Username').fill(`${username}.twin`)
-    await page.getByLabel('Email address').fill(mixedCase.toLowerCase())
-    await page.getByLabel('Password', { exact: true }).fill('AnotherPassword123!')
-    await page.getByRole('button', { name: 'Create an account' }).click()
-    await expect(page).toHaveURL(/\/verify-email\/pending$/)
+    // The link sent to the first signup no longer verifies anything.
+    const token = verificationToken(mixedCase)
+    expect(token).not.toBe(firstToken)
 
-    await page.goto(`/verify-email?token=${verificationToken(mixedCase)}`)
+    await page.goto(`/verify-email?token=${token}`)
     await expect(page).toHaveURL(/\/login$/)
 
-    // The address typed back lowercased, as an autocorrecting keyboard leaves
-    // it, reaches the account that signed up with capitals.
-    await logInAs(page, mixedCase.toLowerCase(), password)
+    // The first signup's password no longer opens the account.
+    await page.getByLabel('Email address').fill(mixedCase)
+    await page.getByLabel('Password', { exact: true }).fill(firstPassword)
+    await page.getByRole('button', { name: 'Log in' }).click()
+    await expect(page.getByRole('alert')).toContainText(
+      'That was not accepted. Check what you entered and try again.',
+    )
 
-    // And it is the first account, not a second one the twin signup opened.
+    // The address typed back with its capitals reaches the account the
+    // lowercased signup verified.
+    await logInAs(page, mixedCase, password)
+
     await page.goto('/profile')
     await expect(page.getByText(`@${username} · Edit profile`, { exact: true })).toBeVisible()
   })
