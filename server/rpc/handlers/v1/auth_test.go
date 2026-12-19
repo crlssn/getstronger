@@ -289,6 +289,39 @@ func (s *authSuite) TestSignupRefusesACaseVariantOfARegisteredEmail() {
 	s.Require().Equal(int64(1), count)
 }
 
+// Signup for a registered address must still spend a bcrypt hash, or its
+// response time says the address has an account.
+func (s *authSuite) TestSignupHashesForARegisteredEmail() {
+	ctx := xcontext.WithLogger(context.Background(), zap.NewNop())
+	hashing := time.Hour
+	for range 3 {
+		start := time.Now()
+		_, err := bcrypt.GenerateFromPassword([]byte("password"), bcrypt.DefaultCost)
+		s.Require().NoError(err)
+		hashing = min(hashing, time.Since(start))
+	}
+
+	address := gofakeit.Email()
+	auth := s.factory.NewAuth(factory.AuthEmail(address))
+	s.factory.NewUser(factory.UserAuthID(auth.ID))
+	s.mocks.email.EXPECT().SendVerification(gomock.Any(), gomock.Any()).Times(0)
+
+	start := time.Now()
+	_, err := s.handler.Signup(ctx, &connect.Request[v1.SignupRequest]{
+		Msg: &v1.SignupRequest{
+			Email:                address,
+			Password:             "password",
+			PasswordConfirmation: "password",
+			Name:                 gofakeit.Name(),
+			Username:             "registered.timing",
+		},
+	})
+	registered := time.Since(start)
+	s.Require().NoError(err)
+
+	s.Require().Greater(registered, hashing/2)
+}
+
 func (s *authSuite) TestLogin() {
 	type expected struct {
 		err error
