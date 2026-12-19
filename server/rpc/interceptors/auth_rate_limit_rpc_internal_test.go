@@ -19,6 +19,7 @@ import (
 	"github.com/gofrs/uuid/v5"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -342,4 +343,115 @@ func TestAuthRateLimitStreamingClientPassesThrough(t *testing.T) {
 
 	require.Nil(t, wrapped(t.Context(), connect.Spec{}))
 	require.True(t, called)
+}
+
+// scriptedAuthAttempts grants a fixed number of reservations, answers the
+// reset lookup with resetErr, and fails every refund and clear with releaseErr.
+type scriptedAuthAttempts struct {
+	remaining  int
+	resetErr   error
+	releaseErr error
+}
+
+func (s *scriptedAuthAttempts) ConsumeAuthAttempt(context.Context, string, int, time.Duration) (bool, error) {
+	if s.remaining == 0 {
+		return false, nil
+	}
+	s.remaining--
+	return true, nil
+}
+
+func (s *scriptedAuthAttempts) PasswordResetAccount(context.Context, uuid.UUID) (uuid.UUID, string, error) {
+	if s.resetErr != nil {
+		return uuid.Nil, "", s.resetErr
+	}
+	return uuid.Must(uuid.NewV4()), "Owner@example.test", nil
+}
+
+func (s *scriptedAuthAttempts) RefundAuthAttempt(context.Context, string) error { return s.releaseErr }
+
+func (s *scriptedAuthAttempts) ClearAuthAttempt(context.Context, string) error { return s.releaseErr }
+
+func TestAuthRateLimitAccountBranches(t *testing.T) {
+	t.Parallel()
+	methods := apiv1.File_api_v1_auth_service_proto.Services().ByName("AuthService").Methods()
+	validToken := `{"token":"` + uuid.Must(uuid.NewV4()).String() + `"}`
+
+	for _, tc := range []struct {
+		name    string
+		method  string
+		body    string
+		store   *scriptedAuthAttempts
+		reached bool
+		code    connect.Code
+		logged  []string
+	}{
+		{"malformed reset token over budget", "UpdatePassword", `{"token":"nope"}`, &scriptedAuthAttempts{remaining: 1}, false, connect.CodeResourceExhausted, nil},
+		{"unknown reset token over budget", "UpdatePassword", validToken, &scriptedAuthAttempts{remaining: 1, resetErr: sql.ErrNoRows}, false, connect.CodeResourceExhausted, nil},
+		{"malformed reset token within budget", "UpdatePassword", `{"token":"nope"}`, &scriptedAuthAttempts{remaining: 2}, true, 0, nil},
+		{"unknown reset token within budget", "UpdatePassword", validToken, &scriptedAuthAttempts{remaining: 2, resetErr: sql.ErrNoRows}, true, 0, nil},
+		{"reset account over budget", "UpdatePassword", validToken, &scriptedAuthAttempts{remaining: 1}, false, connect.CodeResourceExhausted, nil},
+		{"reset lookup fails", "UpdatePassword", validToken, &scriptedAuthAttempts{remaining: 1, resetErr: errTestAuthStorage}, false, connect.CodeUnavailable, []string{"Reserve authentication attempt"}},
+		{"guest procedure without an account allowance", "ResetPassword", `{}`, &scriptedAuthAttempts{remaining: 1}, true, 0, nil},
+		{"source's login allowance spent", "Login", `{"email":"owner@example.test"}`, &scriptedAuthAttempts{remaining: 1}, false, connect.CodeResourceExhausted, nil},
+		{"account ceiling reached", "Login", `{"email":"owner@example.test"}`, &scriptedAuthAttempts{remaining: 2}, false, connect.CodeResourceExhausted, nil},
+		{
+			"clear after reset fails", "UpdatePassword", validToken, &scriptedAuthAttempts{remaining: 2, releaseErr: errTestAuthStorage}, true, 0,
+			[]string{"Clear login ceiling after password reset", "Clear source login lock after password reset"},
+		},
+		{
+			"refund after login fails", "Login", `{"email":"owner@example.test"}`, &scriptedAuthAttempts{remaining: 3, releaseErr: errTestAuthStorage}, true, 0,
+			[]string{"Refund login attempt for source", "Refund login attempt for account"},
+		},
+		{"refund cancelled with the request", "Login", `{"email":"owner@example.test"}`, &scriptedAuthAttempts{remaining: 3, releaseErr: context.Canceled}, true, 0, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			core, logs := observer.New(zap.ErrorLevel)
+			limit := &authRateLimit{
+				log:    zap.New(core),
+				store:  tc.store,
+				policy: &config.AuthRateLimit{SourceAttempts: 1, SourceWindow: time.Minute, AccountAttempts: 1, AccountCeilingAttempts: 1, AccountWindow: time.Minute},
+				key:    []byte("test"),
+			}
+			var reached bool
+			procedure := "/api.v1.AuthService/" + tc.method
+			options := []connect.HandlerOption{connect.WithSchema(methods.ByName(protoreflect.Name(tc.method))), connect.WithInterceptors(limit)}
+			var handler http.Handler
+			switch tc.method {
+			case "Login":
+				handler = connect.NewUnaryHandler(procedure, func(context.Context, *connect.Request[apiv1.LoginRequest]) (*connect.Response[apiv1.LoginResponse], error) {
+					reached = true
+					return connect.NewResponse(&apiv1.LoginResponse{}), nil
+				}, options...)
+			case "ResetPassword":
+				handler = connect.NewUnaryHandler(procedure, func(context.Context, *connect.Request[apiv1.ResetPasswordRequest]) (*connect.Response[apiv1.ResetPasswordResponse], error) {
+					reached = true
+					return connect.NewResponse(&apiv1.ResetPasswordResponse{}), nil
+				}, options...)
+			default:
+				handler = connect.NewUnaryHandler(procedure, func(context.Context, *connect.Request[apiv1.UpdatePasswordRequest]) (*connect.Response[apiv1.UpdatePasswordResponse], error) {
+					reached = true
+					return connect.NewResponse(&apiv1.UpdatePasswordResponse{}), nil
+				}, options...)
+			}
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, procedure, strings.NewReader(tc.body))
+			request.Header.Set("Content-Type", "application/json")
+			handler.ServeHTTP(recorder, request)
+
+			require.Equal(t, tc.reached, reached)
+			if tc.code != 0 {
+				require.Contains(t, recorder.Body.String(), tc.code.String())
+				require.NotContains(t, recorder.Body.String(), "private detail")
+			} else {
+				require.Equal(t, http.StatusOK, recorder.Code, "a failed release never fails the answered request")
+			}
+			messages := make([]string, 0, logs.Len())
+			for _, entry := range logs.All() {
+				messages = append(messages, entry.Message)
+			}
+			require.ElementsMatch(t, tc.logged, messages)
+		})
+	}
 }

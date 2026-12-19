@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofrs/uuid/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/crlssn/getstronger/server/repo"
@@ -97,4 +98,14 @@ func TestAuthAttemptRefundAndClear(t *testing.T) {
 	require.False(t, consume("cleared"))
 	require.NoError(t, r.ClearAuthAttempt(ctx, "cleared"))
 	require.True(t, consume("cleared"), "a cleared counter starts a fresh window")
+
+	// A query the database refuses is wrapped rather than swallowed.
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err := r.ConsumeAuthAttempt(cancelled, "refunded", 2, time.Minute)
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, r.RefundAuthAttempt(cancelled, "refunded"), context.Canceled)
+	require.ErrorIs(t, r.ClearAuthAttempt(cancelled, "cleared"), context.Canceled)
+	_, _, err = r.PasswordResetAccount(cancelled, uuid.Must(uuid.NewV4()))
+	require.ErrorIs(t, err, context.Canceled)
 }
