@@ -177,6 +177,62 @@ func (r *Repo) CreateAuth(ctx context.Context, email, password string) (*account
 	return authFromRow(auth), nil
 }
 
+type ReopenUnverifiedAccountParams struct {
+	Email    string
+	Password string
+	Name     string
+	Username string
+}
+
+// ReopenUnverifiedAccount hands an address nobody verified to a new signup: its
+// password, name and username, and a fresh email token so links sent to the
+// earlier signup stop working. A verified address is ErrEmailAlreadyRegistered.
+func (r *Repo) ReopenUnverifiedAccount(ctx context.Context, p ReopenUnverifiedAccountParams) (*account.Auth, error) {
+	passwordHash, err := hashPassword(p.Password)
+	if err != nil {
+		return nil, err
+	}
+
+	emailToken, err := uuid.NewV4()
+	if err != nil {
+		return nil, fmt.Errorf("email token generation: %w", err)
+	}
+
+	row, err := models.Auths.Update(
+		models.AuthSetter{
+			Password:                     omit.From(passwordHash),
+			EmailToken:                   omit.From(emailToken),
+			PasswordResetToken:           omitnull.FromPtr[uuid.UUID](nil),
+			PasswordResetTokenValidUntil: omitnull.FromPtr[time.Time](nil),
+		}.UpdateMod(),
+		models.UpdateWhere.Auths.Email.EQ(account.NormalizeEmailAddress(p.Email)),
+		models.UpdateWhere.Auths.EmailVerified.EQ(false),
+	).One(ctx, r.bobExec())
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, account.ErrEmailAlreadyRegistered
+		}
+
+		return nil, fmt.Errorf("auth reopen: %w", err)
+	}
+
+	user, err := models.Users.Update(
+		models.UserSetter{
+			Name:     omit.From(strings.TrimSpace(p.Name)),
+			Username: omit.From(account.NormalizeUsername(p.Username)),
+		}.UpdateMod(),
+		models.UpdateWhere.Users.AuthID.EQ(row.ID),
+	).One(ctx, r.bobExec())
+	if err != nil {
+		return nil, fmt.Errorf("user reopen: %w", translateUserError(err))
+	}
+
+	auth := authFromRow(row)
+	auth.User = userFromRow(user)
+
+	return auth, nil
+}
+
 type UpdateAuthOpt func() (columns, error)
 
 func UpdateAuthPassword(password string) UpdateAuthOpt {

@@ -92,33 +92,25 @@ func (h *authHandler) Signup(ctx context.Context, req *connect.Request[apiv1.Sig
 
 // createAccount opens an account for an already validated signup and sends it
 // a verification link, in one transaction: a signup nobody can be told about
-// leaves no account behind. An address that already has one is not an error,
-// so that the endpoint cannot be used to discover who is registered.
+// leaves no account behind. An address nobody verified goes to the latest
+// signup. A verified one is not an error, so that the endpoint cannot be used
+// to discover who is registered.
 func (h *authHandler) createAccount(ctx context.Context, msg *apiv1.SignupRequest) error {
 	log := xcontext.MustExtractLogger(ctx)
 
 	if err := h.repo.NewTx(ctx, func(tx *repo.Repo) error {
-		auth, err := tx.CreateAuth(ctx, msg.GetEmail(), msg.GetPassword())
+		auth, err := h.openAccount(ctx, tx, msg)
 		if err != nil {
 			if errors.Is(err, account.ErrEmailAlreadyRegistered) {
 				log.Warn("Email already registered")
 				return nil
 			}
 
-			return fmt.Errorf("create auth: %w", err)
-		}
-
-		user, err := tx.CreateUser(ctx, repo.CreateUserParams{
-			AuthID:   auth.ID,
-			Name:     strings.TrimSpace(msg.GetName()),
-			Username: msg.GetUsername(),
-		})
-		if err != nil {
-			return fmt.Errorf("create user: %w", err)
+			return err
 		}
 
 		if err = h.email.SendVerification(ctx, email.SendVerification{
-			Name:  user.Name,
+			Name:  auth.User.Name,
 			Email: auth.Email,
 			Token: auth.EmailToken.String(),
 		}); err != nil {
@@ -136,6 +128,39 @@ func (h *authHandler) createAccount(ctx context.Context, msg *apiv1.SignupReques
 	}
 
 	return nil
+}
+
+// openAccount creates the account a signup asks for, or hands it an unverified
+// one already holding the address.
+func (h *authHandler) openAccount(ctx context.Context, tx *repo.Repo, msg *apiv1.SignupRequest) (*account.Auth, error) {
+	auth, err := tx.CreateAuth(ctx, msg.GetEmail(), msg.GetPassword())
+	if errors.Is(err, account.ErrEmailAlreadyRegistered) {
+		auth, err = tx.ReopenUnverifiedAccount(ctx, repo.ReopenUnverifiedAccountParams{
+			Email:    msg.GetEmail(),
+			Password: msg.GetPassword(),
+			Name:     msg.GetName(),
+			Username: msg.GetUsername(),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("reopen unverified account: %w", err)
+		}
+
+		return auth, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("create auth: %w", err)
+	}
+
+	auth.User, err = tx.CreateUser(ctx, repo.CreateUserParams{
+		AuthID:   auth.ID,
+		Name:     strings.TrimSpace(msg.GetName()),
+		Username: msg.GetUsername(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create user: %w", err)
+	}
+
+	return auth, nil
 }
 
 var ErrInvalidCredentials = errors.New("invalid credentials")
