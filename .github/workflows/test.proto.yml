@@ -16,6 +16,8 @@ on:
       - 'buf.yaml'
       - 'buf.gen.yaml'
       - 'package.json'
+      - 'bun.lock'
+      - 'scripts/js_audit.sh'
 
 permissions:
   contents: read
@@ -47,6 +49,11 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      # Fails on a high or critical advisory in a production dependency, and
+      # annotates the run with any in dev tooling.
+      - name: Audit dependencies
+        run: ./scripts/js_audit.sh
 
       - name: Generate protos
         run: bunx buf generate
