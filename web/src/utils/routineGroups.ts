@@ -222,12 +222,6 @@ export const groupLetter = (index: number) => String.fromCharCode(65 + index)
 export const groupExerciseIds = (groups: readonly DraftGroup[]): string[] =>
   groups.flatMap((group) => group.entries.map((entry) => entry.exerciseId))
 
-/** The part of an interval routine that plays this role, if the form holds one. */
-export const intervalPartOf = (
-  groups: readonly DraftGroup[],
-  role: IntervalRole,
-): DraftGroup | undefined => groups.find((group) => group.role === role)
-
 /** How many rounds this block is worked through, counting a straight one once. */
 const roundsOf = (group: DraftGroup) =>
   group.mode === 'circuit' ? Math.max(group.rounds, singleRound) : singleRound

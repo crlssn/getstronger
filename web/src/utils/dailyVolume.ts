@@ -4,37 +4,10 @@ import { DateTime } from 'luxon'
 
 import { dateLocale } from '@/i18n'
 
-export interface DailyVolume {
+interface DailyVolume {
   label: string
   timestamp: number
   volume: number
-}
-
-/**
- * Sums workout intensity per calendar day, oldest first.
- *
- * Two sessions on the same day are one bar on the chart, which is what makes
- * the shape read as training volume rather than as session count.
- */
-export const dailyVolume = (workouts: readonly Workout[]): DailyVolume[] => {
-  const buckets = new Map<string, DailyVolume>()
-
-  workouts.forEach((workout) => {
-    if (!workout.finishedAt) return
-    const finishedAt = DateTime.fromSeconds(Number(workout.finishedAt.seconds))
-    if (!finishedAt.isValid) return
-
-    const key = finishedAt.toISODate()
-    if (!key) return
-
-    buckets.set(key, {
-      label: finishedAt.setLocale(dateLocale()).toFormat('d LLL'),
-      timestamp: finishedAt.toMillis(),
-      volume: (buckets.get(key)?.volume ?? 0) + workout.intensity,
-    })
-  })
-
-  return [...buckets.values()].sort((first, second) => first.timestamp - second.timestamp)
 }
 
 export type VolumeGranularity = 'day' | 'week' | 'month'
