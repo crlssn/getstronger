@@ -161,6 +161,46 @@ test.describe('exercise library', () => {
     await expectAccessible(page)
   })
 
+  // The library arrives a page at a time, newest first, so a search of the
+  // loaded pages alone never finds the oldest staples. The seeded library fits
+  // on one page, so the browsing request is narrowed to one exercise; the
+  // search itself goes to the backend untouched.
+  test('searches past the pages the library has loaded', async ({ page }) => {
+    const exerciseLinks = page
+      .locator('a[href^="/exercises/"]')
+      .filter({ has: page.locator('strong') })
+    const names = async () =>
+      (await exerciseLinks.locator('strong').allInnerTexts()).map((name) => name.trim())
+
+    await page.goto('/exercises')
+    await expect(exerciseLinks.nth(1)).toBeVisible()
+    const library = await names()
+
+    await page.route('**/api.v1.ExerciseService/ListExercises', async (route) => {
+      const body = route.request().postDataJSON() as {
+        name?: string
+        pagination?: { pageLimit?: number }
+      }
+      if (body.name) return route.continue()
+      await route.continue({
+        postData: JSON.stringify({ ...body, pagination: { ...body.pagination, pageLimit: 1 } }),
+      })
+    })
+    await page.reload()
+
+    const loadMore = page.getByRole('button', { name: 'Load more exercises' })
+    await expect(loadMore).toBeVisible()
+    const loaded = await names()
+    expect(loaded).toHaveLength(1)
+    const unloaded = library.find((name) => !loaded.includes(name))!
+
+    await page.getByLabel('Search exercises').fill(unloaded)
+
+    await expect(exerciseLinks.filter({ hasText: unloaded }).first()).toBeVisible()
+    // Paging on stays on offer, for the tags the backend does not search.
+    await expect(loadMore).toBeVisible()
+  })
+
   test('reuses tag suggestions, rejects duplicates, and enforces the ten-tag limit @mutation', async ({
     page,
   }) => {
