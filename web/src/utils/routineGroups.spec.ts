@@ -18,7 +18,6 @@ import {
   draftGroupsFromRoutine,
   groupExerciseIds,
   groupLetter,
-  intervalPartOf,
   moveEntry,
   newBlock,
   plannedIntervals,
@@ -113,15 +112,16 @@ describe('startingBlocks', () => {
 
   it('repeats the middle part alone, and ends it an exercise early', () => {
     const blocks = startingBlocks('intervals', intervalTitles)
-    const repeat = intervalPartOf(blocks, 'repeat')
+    const partOf = (role: IntervalRole) => blocks.find((block) => block.role === role)
+    const repeat = partOf('repeat')
 
     expect(repeat?.mode).toBe('circuit')
     expect(repeat?.rounds).toBe(defaultRounds)
     expect(repeat?.skipLastOnFinalRound).toBe(true)
     // A warm-up and a cool-down are worked once through, which is a straight
     // block rather than a circuit that goes round once.
-    expect(intervalPartOf(blocks, 'warmup')?.mode).toBe('straight')
-    expect(intervalPartOf(blocks, 'cooldown')?.skipLastOnFinalRound).toBe(false)
+    expect(partOf('warmup')?.mode).toBe('straight')
+    expect(partOf('cooldown')?.skipLastOnFinalRound).toBe(false)
   })
 })
 
