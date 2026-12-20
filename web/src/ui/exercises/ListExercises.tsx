@@ -17,9 +17,13 @@ import { AppPageHeader } from '@/ui/components/AppPageHeader'
 import { AppSearchField } from '@/ui/components/AppSearchField'
 import { AppSkeleton } from '@/ui/components/AppSkeleton'
 import { groupByActivity } from '@/utils/activityGroups'
+import { appendPage } from '@/utils/appendPage'
 import { measurementsForExercise } from '@/utils/exerciseMeasurements'
 import { usePagedList } from '@/utils/usePagedList'
+import { emptyPageToken } from '@/utils/usePagination'
 import styles from './ListExercises.module.css'
+
+const searchDebounceMs = 250
 
 /** The exercise library, grouped by when each was last trained. */
 export const ListExercises = () => {
@@ -46,12 +50,38 @@ export const ListExercises = () => {
   // The groups are drawn from both, so a list without its activity would jump.
   const loading = !loaded || !activityLoaded
 
+  const trimmed = search.trim()
+  // Names matched by the server, for the query that asked. The library pages
+  // in newest first, so without them the oldest staples stay out of reach.
+  const [named, setNamed] = useState<{ query: string; exercises: Exercise[] }>()
+
+  useEffect(() => {
+    if (!trimmed) return
+
+    // Only the newest query may write, so a slow early answer cannot land late.
+    let stale = false
+    const timer = setTimeout(() => {
+      void listExercises(emptyPageToken, trimmed).then((response) => {
+        if (!stale && response) setNamed({ query: trimmed, exercises: response.exercises })
+      })
+    }, searchDebounceMs)
+
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [trimmed])
+
   const library = useExercisesWithPending(exercises)
   const pendingIds = usePendingExerciseIds()
-  const query = search.trim().toLowerCase()
+  const query = trimmed.toLowerCase()
+  // The server matches names only, so tags are still matched on what is loaded.
   const filtered = query
-    ? library.filter((exercise) =>
-        [exercise.name, ...exercise.tags].join(' ').toLowerCase().includes(query),
+    ? appendPage(
+        library.filter((exercise) =>
+          [exercise.name, ...exercise.tags].join(' ').toLowerCase().includes(query),
+        ),
+        named?.query === trimmed ? named.exercises : [],
       )
     : library
 
@@ -76,6 +106,14 @@ export const ListExercises = () => {
     ]
       .filter(Boolean)
       .join(' · ')
+
+  const more = failed ? (
+    <AppErrorState compact onRetry={() => void fetchExercises()} />
+  ) : (
+    hasMorePages && (
+      <AppLoadMore label={t('exercise.loadMore')} onFetch={() => void fetchExercises()} />
+    )
+  )
 
   return (
     <div className={styles.page}>
@@ -113,21 +151,19 @@ export const ListExercises = () => {
             </section>
           ))}
 
-          {failed ? (
-            <AppErrorState compact onRetry={() => void fetchExercises()} />
-          ) : (
-            hasMorePages && (
-              <AppLoadMore label={t('exercise.loadMore')} onFetch={() => void fetchExercises()} />
-            )
-          )}
+          {more}
         </section>
       ) : (
-        <AppEmptyState
-          action={search ? 'none' : { label: t('exercise.new'), to: '/exercises/create' }}
-          body={search ? t('exercise.tryAnotherSearch') : t('exercise.emptyBody')}
-          title={search ? t('exercise.noMatches') : t('exercise.empty')}
-          actionIcon={<PlusIcon />}
-        />
+        <>
+          <AppEmptyState
+            action={search ? 'none' : { label: t('exercise.new'), to: '/exercises/create' }}
+            body={search ? t('exercise.tryAnotherSearch') : t('exercise.emptyBody')}
+            title={search ? t('exercise.noMatches') : t('exercise.empty')}
+            actionIcon={<PlusIcon />}
+          />
+          {/* Nothing loaded matching is not nothing matching. */}
+          {more}
+        </>
       )}
     </div>
   )

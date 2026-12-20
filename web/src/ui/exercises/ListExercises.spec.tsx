@@ -47,6 +47,8 @@ const run: ExerciseInit = {
   metrics: [ExerciseMetric.DISTANCE, ExerciseMetric.TIME],
 }
 
+const second = new Uint8Array([1])
+
 const daysAgo = (days: number) => DateTime.now().minus({ days }).toISO() ?? ''
 
 const render = () => renderWithProviders(<ListExercises />, { route: '/exercises' })
@@ -59,7 +61,12 @@ describe('ListExercises', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-08-14T12:00:00Z'))
     listExercises.mockReset()
-    listExercises.mockResolvedValue(page([bench, run]))
+    // The server matches a name the way ListExercisesWithName does.
+    listExercises.mockImplementation((_token, name = '') =>
+      Promise.resolve(
+        page([bench, run].filter((e) => e.name!.toLowerCase().includes(name.toLowerCase()))),
+      ),
+    )
     vi.spyOn(useActivityStore.getState(), 'load').mockResolvedValue(undefined)
     useActivityStore.setState({ exerciseLastPerformed: {}, loaded: true, failed: false })
     useMutationQueueStore.setState({ pending: [] })
@@ -184,6 +191,73 @@ describe('ListExercises', () => {
       // Only the header's, not one inside the empty state.
       expect(screen.getAllByRole('link', { name: /New exercise/ })).toHaveLength(1)
     })
+
+    // The library arrives newest first, so the oldest staples are the ones a
+    // search of the loaded pages alone would never find.
+    test('asks the server for a name the loaded pages lack', async () => {
+      const squat: ExerciseInit = { id: 'squat', name: 'Back squat', tags: [], metrics: [] }
+      listExercises.mockImplementation((_token, name = '') =>
+        Promise.resolve(name ? page(name === 'squat' ? [squat] : []) : page([bench], second)),
+      )
+      render()
+
+      await screen.findByRole('link', { name: /Bench press/ })
+      await userEvent.type(screen.getByRole('searchbox'), 'squat')
+
+      expect(await screen.findByRole('link', { name: /Back squat/ })).toHaveAttribute(
+        'href',
+        '/exercises/squat',
+      )
+      expect(listExercises).toHaveBeenLastCalledWith(new Uint8Array(0), 'squat')
+      expect(screen.queryByRole('link', { name: /Bench press/ })).not.toBeInTheDocument()
+    })
+
+    // The server matches names only, so a tag on an unloaded page is still
+    // reached by paging the library in.
+    test('still offers the next page when nothing loaded matches', async () => {
+      listExercises.mockImplementation((token, name = '') =>
+        Promise.resolve(
+          name
+            ? page([])
+            : token.length
+              ? page([{ ...run, tags: ['Cardio'] }])
+              : page([bench], second),
+        ),
+      )
+      render()
+
+      await screen.findByRole('link', { name: /Bench press/ })
+      await userEvent.type(screen.getByRole('searchbox'), 'cardio')
+
+      expect(await screen.findByText('No matching exercises')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Load more exercises' }))
+
+      expect(await screen.findByRole('link', { name: /Treadmill run/ })).toBeInTheDocument()
+      expect(screen.queryByText('No matching exercises')).not.toBeInTheDocument()
+    })
+
+    // A slow answer for an earlier query must not land under a later one.
+    test('keeps only the latest query’s server matches', async () => {
+      const squat: ExerciseInit = { id: 'squat', name: 'Back squat', tags: [], metrics: [] }
+      listExercises.mockImplementation((_token, name = '') =>
+        Promise.resolve(
+          name ? page(name.startsWith('squat') ? [squat] : []) : page([bench], second),
+        ),
+      )
+      render()
+
+      await screen.findByRole('link', { name: /Bench press/ })
+      await userEvent.type(screen.getByRole('searchbox'), 'squat')
+      await screen.findByRole('link', { name: /Back squat/ })
+      await userEvent.clear(screen.getByRole('searchbox'))
+      await userEvent.type(screen.getByRole('searchbox'), 'bench')
+
+      expect(await screen.findByRole('link', { name: /Bench press/ })).toBeInTheDocument()
+      await waitFor(() =>
+        expect(listExercises).toHaveBeenLastCalledWith(new Uint8Array(0), 'bench'),
+      )
+      expect(screen.queryByRole('link', { name: /Back squat/ })).not.toBeInTheDocument()
+    })
   })
 
   test('asks for a first exercise when the library is empty', async () => {
@@ -214,7 +288,6 @@ describe('ListExercises', () => {
   })
 
   test('loads another page on request', async () => {
-    const second = new Uint8Array([1])
     listExercises.mockResolvedValueOnce(page([bench], second)).mockResolvedValue(page([run]))
     render()
 
