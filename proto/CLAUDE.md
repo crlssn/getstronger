@@ -5,7 +5,8 @@ The API schema. Everything under `server/gen/proto`, `web/src/proto`, and
 
 - After editing a `.proto`, run `mise run gen:protos` and commit the regenerated
   code alongside the schema change.
-- Lint with `mise run lint:protos` (buf plus the rules in `protolint.yml`).
+- Lint with `mise run lint:protos`, which runs `buf lint` with the `STANDARD`
+  rules in `buf.yaml`.
 - Every procedure requires a bearer token unless it says otherwise with
   `option (guest) = true`, which only the eight pre-login procedures in
   `auth_service.proto` carry. The server's auth interceptor reads the option off

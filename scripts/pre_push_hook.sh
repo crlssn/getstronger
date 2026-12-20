@@ -23,7 +23,7 @@ ZEROES='^0+$'
 
 WEB_PATHS='^web/'
 BACKEND_PATHS='^(server/|scripts/|database/migrations/|go\.mod$|go\.sum$|\.golangci\.yml$)'
-PROTO_PATHS='^(proto/|buf\.(yaml|gen\.yaml|lock)$|protolint\.yml$)'
+PROTO_PATHS='^(proto/|buf\.(yaml|gen\.yaml|lock)$)'
 
 # The suite is the reason to run the hook at all, so it tests the code being
 # pushed rather than reporting a pass Go cached from an earlier run. Commands
