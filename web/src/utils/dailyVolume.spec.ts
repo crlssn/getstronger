@@ -4,13 +4,7 @@ import { DateTime } from 'luxon'
 import { describe, expect, test } from 'vitest'
 
 import { WorkoutSchema } from '@/proto/api/v1/workout_service_pb'
-import {
-  priorVolume,
-  rangeSeries,
-  totalVolume,
-  volumeSeries,
-  withinRange,
-} from './dailyVolume'
+import { priorVolume, rangeSeries, totalVolume, volumeSeries, withinRange } from './dailyVolume'
 
 const workout = (finishedAt: string | undefined, intensity: number) =>
   create(WorkoutSchema, {
