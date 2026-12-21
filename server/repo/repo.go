@@ -470,9 +470,12 @@ type SoftDeleteExerciseParams struct {
 
 func (r *Repo) SoftDeleteExercise(ctx context.Context, p SoftDeleteExerciseParams) error {
 	return r.NewTx(ctx, func(tx *Repo) error {
+		// The row lock orders this against a routine save linking the exercise.
+		// See lockLiveExercises.
 		exercise, err := models.Exercises.Query(
 			models.SelectWhere.Exercises.ID.EQ(p.ExerciseID),
 			models.SelectWhere.Exercises.UserID.EQ(p.UserID),
+			sm.ForUpdate(),
 		).One(ctx, tx.bobExec())
 		if err != nil {
 			return fmt.Errorf("exercise fetch: %w", err)
@@ -666,6 +669,10 @@ func (r *Repo) CreateRoutine(ctx context.Context, p CreateRoutineParams) (*train
 
 	var routine *models.Routine
 	if err = r.NewTx(ctx, func(tx *Repo) error {
+		if err = tx.lockLiveExercises(ctx, exerciseIDsOf(exercises)); err != nil {
+			return err
+		}
+
 		routine, err = models.Routines.Insert(&models.RoutineSetter{
 			UserID: omit.From(p.UserID),
 			Title:  omit.From(p.Name),
@@ -796,7 +803,9 @@ func (r *Repo) GetRoutine(ctx context.Context, opts ...GetRoutineOpt) (*training
 // pointing at the routine it was on.
 func (r *Repo) SoftDeleteRoutine(ctx context.Context, id uuid.UUID) error {
 	return r.NewTx(ctx, func(tx *Repo) error {
-		routine, err := tx.GetRoutine(ctx, GetRoutineWithID(id))
+		// The row lock makes a plan save that already holds the routine finish
+		// before the plans are read, and one that has not yet wait for this.
+		routine, err := tx.GetRoutine(ctx, GetRoutineWithID(id), getRoutineForUpdate())
 		if err != nil {
 			return fmt.Errorf("routine fetch: %w", err)
 		}
@@ -841,6 +850,20 @@ func ListRoutinesWithIDs(ids []uuid.UUID) ListRoutineOpt {
 		return []bob.Mod[*dialect.SelectQuery]{
 			models.SelectWhere.Routines.ID.In(ids...),
 		}, nil
+	}
+}
+
+// listRoutinesForShare locks the listed routines against a concurrent delete
+// until the transaction ends.
+func listRoutinesForShare() ListRoutineOpt {
+	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
+		return []bob.Mod[*dialect.SelectQuery]{sm.ForShare()}, nil
+	}
+}
+
+func getRoutineForUpdate() GetRoutineOpt {
+	return func() bob.Mod[*dialect.SelectQuery] {
+		return sm.ForUpdate()
 	}
 }
 
@@ -914,6 +937,48 @@ func (r *Repo) UpdateRoutine(ctx context.Context, routineID uuid.UUID, opts ...U
 	return nil
 }
 
+// lockLiveExercises holds the exercises a routine is about to link against a
+// concurrent SoftDeleteExercise until the transaction ends, and refuses any that
+// is already retired. Without it the delete cannot see the uncommitted links.
+func (r *Repo) lockLiveExercises(ctx context.Context, exerciseIDs []uuid.UUID) error {
+	if len(exerciseIDs) == 0 {
+		return nil
+	}
+
+	rows, err := r.sqlExec().QueryContext(ctx, `
+SELECT id FROM public.exercises
+WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+ORDER BY id
+FOR SHARE`, pq.Array(exerciseIDs))
+	if err != nil {
+		return fmt.Errorf("routine exercises lock: %w", err)
+	}
+
+	live, err := scanIDs(rows)
+	if err != nil {
+		return err
+	}
+
+	wanted := make(map[uuid.UUID]struct{}, len(exerciseIDs))
+	for _, id := range exerciseIDs {
+		wanted[id] = struct{}{}
+	}
+	if len(live) != len(wanted) {
+		return ErrRoutineExerciseDeleted
+	}
+
+	return nil
+}
+
+func exerciseIDsOf(exercises models.ExerciseSlice) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(exercises))
+	for _, exercise := range exercises {
+		ids = append(ids, exercise.ID)
+	}
+
+	return ids
+}
+
 // UpdateRoutineExerciseOrder rewrites the positions of a routine's exercises to match the given ID
 // order. The single statement keeps the rewrite atomic; IDs that match no row are ignored, so the
 // caller is expected to have validated the set.
@@ -933,6 +998,16 @@ WHERE er.routine_id = $1
 // AddExerciseToRoutine appends the exercise to the routine by inserting it after the routine's
 // current last position, which puts it in the routine's last group.
 func (r *Repo) AddExerciseToRoutine(ctx context.Context, exercise *training.Exercise, routine *training.Routine) error {
+	return r.NewTx(ctx, func(tx *Repo) error {
+		if err := tx.lockLiveExercises(ctx, []uuid.UUID{exercise.ID}); err != nil {
+			return err
+		}
+
+		return tx.addExerciseToRoutine(ctx, exercise, routine)
+	})
+}
+
+func (r *Repo) addExerciseToRoutine(ctx context.Context, exercise *training.Exercise, routine *training.Routine) error {
 	if err := ensureRoutineGroup(ctx, r.sqlExec(), routine.ID); err != nil {
 		return err
 	}

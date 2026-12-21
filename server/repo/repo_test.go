@@ -3590,3 +3590,38 @@ func (s *repoSuite) TestGetPersonalBestsQueryError() {
 	s.Require().ErrorIs(err, context.Canceled)
 	s.Require().Nil(bests)
 }
+
+// An exercise deleted while a routine adding it is saved must not be left in
+// the routine, whichever of the two reaches the exercise first.
+func (s *repoSuite) TestSoftDeleteExerciseDuringRoutineSave() {
+	ctx := context.Background()
+
+	for _, deleteFirst := range []bool{false, true} {
+		user := s.factory.NewUser()
+		squat := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+		lunge := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+		routine, err := s.repo.CreateRoutine(ctx, repo.CreateRoutineParams{
+			UserID: user.ID, Name: "Legs", ExerciseIDs: []uuid.UUID{squat.ID},
+		})
+		s.Require().NoError(err)
+		exercises := s.loadExercises(models.ExerciseSlice{squat, lunge})
+
+		save := func(r *repo.Repo) error { return r.SetRoutineGroups(ctx, routine, nil, exercises) }
+		remove := func(r *repo.Repo) error {
+			return r.SoftDeleteExercise(ctx, repo.SoftDeleteExerciseParams{UserID: user.ID, ExerciseID: lunge.ID})
+		}
+
+		if deleteFirst {
+			err = overlap(ctx, s.T(), s.repo, remove, func() error { return save(s.repo) })
+			s.Require().ErrorIs(err, repo.ErrRoutineExerciseDeleted)
+		} else {
+			s.Require().NoError(overlap(ctx, s.T(), s.repo, save, func() error { return remove(s.repo) }))
+		}
+
+		var links int
+		s.Require().NoError(s.container.DB.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM public.exercises_routines WHERE exercise_id = $1`, lunge.ID.String()).Scan(&links))
+		s.Require().Zero(links, "delete first: %v", deleteFirst)
+		s.Require().Equal([]uuid.UUID{squat.ID}, s.routineExerciseIDs(routine.ID))
+	}
+}
