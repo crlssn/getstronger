@@ -3625,3 +3625,109 @@ func (s *repoSuite) TestSoftDeleteExerciseDuringRoutineSave() {
 		s.Require().Equal([]uuid.UUID{squat.ID}, s.routineExerciseIDs(routine.ID))
 	}
 }
+
+// An exercise retired before it is added to a routine is refused, not linked.
+func (s *repoSuite) TestAddExerciseToRoutineRefusesADeletedExercise() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	routine, err := s.repo.CreateRoutine(ctx, repo.CreateRoutineParams{UserID: user.ID, Name: "Legs"})
+	s.Require().NoError(err)
+
+	lunge := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	exercise := s.loadExercise(lunge.ID)
+	s.Require().NoError(s.repo.SoftDeleteExercise(ctx, repo.SoftDeleteExerciseParams{UserID: user.ID, ExerciseID: lunge.ID}))
+
+	s.Require().ErrorIs(s.repo.AddExerciseToRoutine(ctx, exercise, routine), repo.ErrRoutineExerciseDeleted)
+	s.Require().Empty(s.routineExerciseIDs(routine.ID))
+}
+
+// impatientRepo is a repo whose statements give up on a row lock after a
+// moment, so a lock another transaction holds surfaces as an error.
+func (s *repoSuite) impatientRepo() *repo.Repo {
+	db, err := sql.Open("pgx", s.container.Connection+"&lock_timeout=50ms")
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = db.Close() })
+
+	return repo.New(db)
+}
+
+// holdRowLock takes a row lock on table's row id until the test ends.
+func (s *repoSuite) holdRowLock(table string, id uuid.UUID) {
+	tx, err := s.container.DB.BeginTx(context.Background(), nil)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() { _ = tx.Rollback() })
+
+	_, err = tx.ExecContext(context.Background(),
+		`SELECT 1 FROM public.`+table+` WHERE id = $1 FOR UPDATE`, id.String())
+	s.Require().NoError(err)
+}
+
+func (s *repoSuite) requireLockNotAvailable(err error) {
+	var pgErr *pgconn.PgError
+	s.Require().ErrorAs(err, &pgErr)
+	s.Require().Equal("55P03", pgErr.Code)
+}
+
+// A routine save that cannot lock the exercises it links fails rather than
+// linking them unlocked.
+func (s *repoSuite) TestRoutineSaveFailsWhenItCannotLockTheExercises() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	squat := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	lunge := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	routine, err := s.repo.CreateRoutine(ctx, repo.CreateRoutineParams{
+		UserID: user.ID, Name: "Legs", ExerciseIDs: []uuid.UUID{squat.ID},
+	})
+	s.Require().NoError(err)
+	exercises := s.loadExercises(models.ExerciseSlice{squat, lunge})
+
+	s.holdRowLock("exercises", lunge.ID)
+	impatient := s.impatientRepo()
+
+	_, err = impatient.CreateRoutine(ctx, repo.CreateRoutineParams{
+		UserID: user.ID, Name: "Lunges", ExerciseIDs: []uuid.UUID{lunge.ID},
+	})
+	s.requireLockNotAvailable(err)
+	s.requireLockNotAvailable(impatient.SetRoutineGroups(ctx, routine, nil, exercises))
+	s.requireLockNotAvailable(impatient.AddExerciseToRoutine(ctx, exercises[1], routine))
+
+	s.Require().Equal([]uuid.UUID{squat.ID}, s.routineExerciseIDs(routine.ID))
+}
+
+// A routine delete that cannot lock the athlete's plans fails and leaves the
+// routine live.
+func (s *repoSuite) TestSoftDeleteRoutineFailsWhenItCannotLockThePlans() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	routine := s.factory.NewRoutine(factory.RoutineUserID(user.ID))
+	plan, err := s.repo.CreatePlan(ctx, repo.CreatePlanParams{
+		UserID: user.ID, Name: "Rotation", RoutineIDs: []uuid.UUID{routine.ID},
+	})
+	s.Require().NoError(err)
+
+	s.holdRowLock("plans", plan.ID)
+	s.requireLockNotAvailable(s.impatientRepo().SoftDeleteRoutine(ctx, routine.ID))
+
+	_, err = s.repo.GetRoutine(ctx, repo.GetRoutineWithID(routine.ID))
+	s.Require().NoError(err)
+}
+
+// A routine's groups that cannot be written once its exercises are locked fail
+// the save rather than leaving it half written.
+func (s *repoSuite) TestSetRoutineGroupsFailsWhenItCannotWriteTheGroups() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	squat := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	lunge := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	routine, err := s.repo.CreateRoutine(ctx, repo.CreateRoutineParams{
+		UserID: user.ID, Name: "Legs", ExerciseIDs: []uuid.UUID{squat.ID},
+	})
+	s.Require().NoError(err)
+
+	// The group rows' foreign key on the routine waits on this lock.
+	s.holdRowLock("routines", routine.ID)
+	err = s.impatientRepo().SetRoutineGroups(ctx, routine, nil, s.loadExercises(models.ExerciseSlice{squat, lunge}))
+	s.requireLockNotAvailable(err)
+
+	s.Require().Equal([]uuid.UUID{squat.ID}, s.routineExerciseIDs(routine.ID))
+}
