@@ -31,7 +31,9 @@ func (r *Repo) validatePlanRoutines(ctx context.Context, userID uuid.UUID, routi
 		return fmt.Errorf("plan rotation validate: %w", err)
 	}
 
-	routines, err := r.ListRoutines(ctx, ListRoutinesWithIDs(routineIDs))
+	// FOR SHARE holds off a concurrent SoftDeleteRoutine until this save
+	// commits, and makes a save that waited on one see the routine as retired.
+	routines, err := r.ListRoutines(ctx, ListRoutinesWithIDs(routineIDs), listRoutinesForShare())
 	if err != nil {
 		return fmt.Errorf("plan routines fetch: %w", err)
 	}
@@ -84,6 +86,14 @@ VALUES ($1, $2, $3)`, planID, routineID, position); err != nil {
 // run before the routine is retired, while its rows still resolve.
 func (r *Repo) dropRoutineFromPlans(ctx context.Context, routine *training.Routine) error {
 	userID := routine.UserID
+
+	// Locking the athlete's plans first makes a second routine delete wait for
+	// this one, so its read below sees the rotation this one leaves.
+	if _, err := r.sqlExec().ExecContext(ctx, `
+SELECT id FROM public.plans WHERE user_id = $1 ORDER BY id FOR UPDATE`, userID); err != nil {
+		return fmt.Errorf("plans lock before routine removal: %w", err)
+	}
+
 	plans, err := r.ListPlans(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("plans before routine removal: %w", err)

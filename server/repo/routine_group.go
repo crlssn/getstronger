@@ -120,13 +120,19 @@ func (r *Repo) SetRoutineGroups(ctx context.Context, routine *training.Routine, 
 		exerciseIDs = append(exerciseIDs, exercise.ID)
 	}
 
-	if err := setRoutineGroups(
-		ctx, r.bobExec(), routine.ID, training.NormalizeRoutineGroups(groups, exerciseIDs), exercises,
-	); err != nil {
-		return fmt.Errorf("routine groups set: %w", err)
-	}
+	return r.NewTx(ctx, func(tx *Repo) error {
+		if err := tx.lockLiveExercises(ctx, exerciseIDs); err != nil {
+			return err
+		}
 
-	return nil
+		if err := setRoutineGroups(
+			ctx, tx.bobExec(), routine.ID, training.NormalizeRoutineGroups(groups, exerciseIDs), exercises,
+		); err != nil {
+			return fmt.Errorf("routine groups set: %w", err)
+		}
+
+		return nil
+	})
 }
 
 // nullRole is the role column a block stores. A block outside an interval

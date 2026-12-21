@@ -6,6 +6,7 @@ import (
 	"log"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gofrs/uuid/v5"
 	"github.com/jackc/pgx/v5"
@@ -329,4 +330,108 @@ func TestSoftDeleteRoutineLeavesPlansPointingWhereTheyWere(t *testing.T) {
 
 	// A routine already retired is not there to retire again.
 	require.ErrorIs(t, r.SoftDeleteRoutine(ctx, lower.ID), sql.ErrNoRows)
+}
+
+// overlap runs first in a transaction it holds open while second runs, and
+// commits once second finishes or has had time to block on it. A second that
+// does not wait for the commit is racing first. It returns second's error.
+func overlap(ctx context.Context, t *testing.T, r *repo.Repo, first func(tx *repo.Repo) error, second func() error) error {
+	t.Helper()
+
+	secondDone := make(chan error, 1)
+	require.NoError(t, r.NewTx(ctx, func(tx *repo.Repo) error {
+		if err := first(tx); err != nil {
+			return err
+		}
+
+		go func() { secondDone <- second() }()
+		select {
+		case err := <-secondDone:
+			secondDone <- err
+		case <-time.After(500 * time.Millisecond):
+		}
+
+		return nil
+	}))
+
+	return <-secondDone
+}
+
+// errOnly drops the plan a save returns, for an overlap step that reports only
+// whether it failed.
+func errOnly(_ *training.Plan, err error) error {
+	return err
+}
+
+// A routine deleted while a plan adding it is saved must not be left in the
+// rotation, whichever of the two reaches the routine first.
+func TestSoftDeleteRoutineDuringPlanSave(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	testContainer := container.NewContainer(ctx)
+	t.Cleanup(func() {
+		if err := testContainer.Terminate(ctx); err != nil {
+			log.Printf("terminate plan race test container: %v", err)
+		}
+	})
+
+	f := factory.NewFactory(testContainer.DB)
+	r := repo.New(testContainer.DB)
+
+	// The plan save reaches the routine first.
+	user := f.NewUser()
+	lower := f.NewRoutine(factory.RoutineUserID(user.ID))
+	chest := f.NewRoutine(factory.RoutineUserID(user.ID))
+	plan, err := r.CreatePlan(ctx, repo.CreatePlanParams{UserID: user.ID, Name: "Rotation", RoutineIDs: []uuid.UUID{lower.ID}})
+	require.NoError(t, err)
+
+	require.NoError(t, overlap(ctx, t, r, func(tx *repo.Repo) error {
+		return errOnly(tx.UpdatePlan(ctx, repo.UpdatePlanParams{
+			ID: plan.ID, UserID: user.ID, Name: "Rotation", RoutineIDs: []uuid.UUID{lower.ID, chest.ID},
+		}))
+	}, func() error {
+		return r.SoftDeleteRoutine(ctx, chest.ID)
+	}))
+
+	_, err = r.ListPlans(ctx, user.ID)
+	require.NoError(t, err)
+	plan, err = r.GetPlan(ctx, plan.ID, user.ID)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{lower.ID}, planRoutineIDs(plan))
+
+	// The delete reaches the routine first.
+	user = f.NewUser()
+	chest = f.NewRoutine(factory.RoutineUserID(user.ID))
+
+	err = overlap(ctx, t, r, func(tx *repo.Repo) error {
+		return tx.SoftDeleteRoutine(ctx, chest.ID)
+	}, func() error {
+		return errOnly(r.CreatePlan(ctx, repo.CreatePlanParams{UserID: user.ID, Name: "Rotation", RoutineIDs: []uuid.UUID{chest.ID}}))
+	})
+	require.ErrorIs(t, err, sql.ErrNoRows)
+
+	plans, err := r.ListPlans(ctx, user.ID)
+	require.NoError(t, err)
+	require.Empty(t, plans)
+
+	// Two deletes reach one plan.
+	user = f.NewUser()
+	lower = f.NewRoutine(factory.RoutineUserID(user.ID))
+	chest = f.NewRoutine(factory.RoutineUserID(user.ID))
+	pull := f.NewRoutine(factory.RoutineUserID(user.ID))
+	plan, err = r.CreatePlan(ctx, repo.CreatePlanParams{
+		UserID: user.ID, Name: "Rotation", RoutineIDs: []uuid.UUID{lower.ID, chest.ID, pull.ID},
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, overlap(ctx, t, r, func(tx *repo.Repo) error {
+		return tx.SoftDeleteRoutine(ctx, lower.ID)
+	}, func() error {
+		return r.SoftDeleteRoutine(ctx, chest.ID)
+	}))
+
+	plan, err = r.GetPlan(ctx, plan.ID, user.ID)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{pull.ID}, planRoutineIDs(plan))
 }
