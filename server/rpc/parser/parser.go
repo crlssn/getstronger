@@ -524,7 +524,15 @@ func ExerciseSetsFromPB(exerciseSets []*apiv1.ExerciseSets) ([]repo.ExerciseSet,
 
 		sets := make([]repo.Set, 0, len(exerciseSet.GetSets()))
 		for _, set := range exerciseSet.GetSets() {
+			// An edit names each set it keeps, which is how the store tells a
+			// removed set from a reshuffle; a new set names none.
+			setID, err := OptionalUUID(set.GetId())
+			if err != nil {
+				return nil, err
+			}
+
 			sets = append(sets, repo.Set{
+				ID:              setID,
 				Reps:            int(set.GetReps()),
 				Weight:          set.GetWeight(),
 				WeightUnit:      WeightUnitFromProto(set.GetWeightUnit()),

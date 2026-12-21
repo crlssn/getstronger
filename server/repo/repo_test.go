@@ -2458,6 +2458,73 @@ func (s *repoSuite) TestUpdateWorkoutSetsKeepsTheBlocks() {
 	s.Require().Len(squatOccurrences, 1)
 }
 
+// An edit names each set it keeps by the stored set's ID, so removing one from
+// the middle of an exercise's list must not slide every later set into the
+// block its predecessor was logged in.
+func (s *repoSuite) TestUpdateWorkoutSetsKeepsTheBlocksAcrossARemovedSet() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	run := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+
+	workout, err := s.repo.CreateWorkout(ctx, repo.CreateWorkoutParams{
+		Name:       "Intervals",
+		UserID:     user.ID,
+		StartedAt:  time.Now(),
+		FinishedAt: time.Now().Add(time.Hour),
+		ExerciseSets: []repo.ExerciseSet{
+			{ExerciseID: run.ID, Sets: []repo.Set{{Distance: 1}, {Distance: 0.4}, {Distance: 0.4}, {Distance: 1.5}}},
+		},
+		Groups: []training.WorkoutGroup{
+			{
+				Mode: training.RoutineGroupModeStraight, Role: training.RoutineGroupRoleWarmup,
+				Exercises: []training.WorkoutGroupExerciseSets{{ExerciseID: run.ID, SetPositions: []int{0}}},
+			},
+			{
+				Mode: training.RoutineGroupModeCircuit, Rounds: 2, Role: training.RoutineGroupRoleRepeat,
+				Exercises: []training.WorkoutGroupExerciseSets{{ExerciseID: run.ID, SetPositions: []int{1, 2}}},
+			},
+			{
+				Mode: training.RoutineGroupModeStraight, Role: training.RoutineGroupRoleCooldown,
+				Exercises: []training.WorkoutGroupExerciseSets{{ExerciseID: run.ID, SetPositions: []int{3}}},
+			},
+		},
+	})
+	s.Require().NoError(err)
+
+	stored, err := s.repo.GetWorkout(ctx, repo.GetWorkoutWithID(workout.ID), repo.GetWorkoutLoadSets())
+	s.Require().NoError(err)
+	s.Require().Len(stored.Sets, 4)
+
+	occurrenceByDistance := make(map[float64]uuid.UUID)
+	idAt := make(map[int32]uuid.UUID)
+	for _, set := range stored.Sets {
+		occurrenceByDistance[set.Distance] = set.OccurrenceID
+		idAt[set.Position] = set.ID
+	}
+
+	// The warm-up run is deleted, and a run with no ID yet is added after the
+	// repeats, which extends the block the set before it was logged in.
+	s.Require().NoError(s.repo.UpdateWorkoutSets(ctx, repo.UpdateWorkoutSetsParams{
+		WorkoutID: workout.ID,
+		ExerciseSets: []repo.ExerciseSet{
+			{ExerciseID: run.ID, Sets: []repo.Set{
+				{ID: idAt[1], Distance: 0.4},
+				{ID: idAt[2], Distance: 0.4},
+				{Distance: 0.4},
+				{ID: idAt[3], Distance: 1.5},
+			}},
+		},
+	}))
+
+	updated, err := s.repo.GetWorkout(ctx, repo.GetWorkoutWithID(workout.ID), repo.GetWorkoutLoadSets())
+	s.Require().NoError(err)
+	s.Require().Len(updated.Sets, 4)
+
+	for _, set := range updated.Sets {
+		s.Require().Equal(occurrenceByDistance[set.Distance], set.OccurrenceID, "set at position %d", set.Position)
+	}
+}
+
 // An edit may introduce an exercise the session never trained, which no block
 // holds a place for. A workout with blocks renders those instead of the flat
 // list, so the sets of such an exercise are given a trailing block rather than
