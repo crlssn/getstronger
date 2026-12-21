@@ -579,10 +579,25 @@ func TestExerciseSetsFromPB(t *testing.T) {
 			require.InEpsilon(t, sets[i].GetSets()[j].GetWeight(), set.Weight, 0.001)
 			require.Equal(t, parser.WeightUnitFromProto(sets[i].GetSets()[j].GetWeightUnit()), set.WeightUnit)
 			require.Equal(t, int(sets[i].GetSets()[j].GetReps()), set.Reps)
+			require.Equal(t, sets[i].GetSets()[j].GetId(), set.ID.String())
 		}
 	}
 
 	_, err = parser.ExerciseSetsFromPB([]*v1.ExerciseSets{{Exercise: &v1.Exercise{Id: "123"}}})
+	require.ErrorIs(t, err, parser.ErrNotAUUID)
+
+	// A set an edit added has no ID yet.
+	added, err := parser.ExerciseSetsFromPB([]*v1.ExerciseSets{{
+		Exercise: &v1.Exercise{Id: uuid.Must(uuid.NewV4()).String()},
+		Sets:     []*v1.Set{{Reps: 5}},
+	}})
+	require.NoError(t, err)
+	require.True(t, added[0].Sets[0].ID.IsNil())
+
+	_, err = parser.ExerciseSetsFromPB([]*v1.ExerciseSets{{
+		Exercise: &v1.Exercise{Id: uuid.Must(uuid.NewV4()).String()},
+		Sets:     []*v1.Set{{Id: "123"}},
+	}})
 	require.ErrorIs(t, err, parser.ErrNotAUUID)
 }
 

@@ -281,3 +281,55 @@ func setOccurrencesOf(sets []*training.Set) map[setOccurrence]uuid.UUID {
 
 	return occurrences
 }
+
+// storedSetOccurrencesOf reads the block each stored set was logged in, keyed
+// by the set's ID.
+func storedSetOccurrencesOf(sets []*training.Set) map[uuid.UUID]uuid.UUID {
+	occurrences := make(map[uuid.UUID]uuid.UUID, len(sets))
+	for _, set := range sets {
+		occurrences[set.ID] = set.OccurrenceID
+	}
+
+	return occurrences
+}
+
+// editedSetOccurrences is the block occurrence of each set an edit submits for
+// one exercise. A set naming a stored set keeps that set's block, so removing
+// one mid-list moves no other; a set the edit added joins the block of the set
+// before it. Sets that name none fall back to their position.
+func editedSetOccurrences(
+	byPosition map[setOccurrence]uuid.UUID, byID map[uuid.UUID]uuid.UUID, exerciseSet ExerciseSet,
+) []omitnull.Val[uuid.UUID] {
+	resolved := make([]omitnull.Val[uuid.UUID], 0, len(exerciseSet.Sets))
+	identified := false
+
+	for position, set := range exerciseSet.Sets {
+		if id, ok := byID[set.ID]; ok && !set.ID.IsNil() {
+			identified = true
+			resolved = append(resolved, nullableOccurrence(id))
+			continue
+		}
+
+		if identified {
+			resolved = append(resolved, resolved[position-1])
+			continue
+		}
+
+		resolved = append(resolved, occurrenceOf(byPosition, setOccurrence{
+			exerciseID: exerciseSet.ExerciseID,
+			position:   position,
+		}))
+	}
+
+	return resolved
+}
+
+func nullableOccurrence(id uuid.UUID) omitnull.Val[uuid.UUID] {
+	if id.IsNil() {
+		var absent omitnull.Val[uuid.UUID]
+		absent.Null()
+		return absent
+	}
+
+	return omitnull.From(id)
+}

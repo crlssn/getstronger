@@ -1075,6 +1075,9 @@ type ExerciseSet struct {
 }
 
 type Set struct {
+	// ID names the stored set an edit submits back, and is nil for a set the
+	// edit added.
+	ID              uuid.UUID
 	Reps            int
 	Weight          float64
 	Distance        float64
@@ -2169,6 +2172,7 @@ func (r *Repo) UpdateWorkoutSets(ctx context.Context, p UpdateWorkoutSetsParams)
 		// carried across: an edit changes what was lifted, never how the
 		// session was structured.
 		occurrences := setOccurrencesOf(workout.Sets)
+		storedOccurrences := storedSetOccurrencesOf(workout.Sets)
 
 		if err = addIntroducedExercisesToBlocks(ctx, tx, workout.ID, p.ExerciseSets, occurrences); err != nil {
 			return err
@@ -2183,23 +2187,21 @@ func (r *Repo) UpdateWorkoutSets(ctx context.Context, p UpdateWorkoutSetsParams)
 		var sets []*models.SetSetter
 		setCreatedAt := workout.CreatedAt
 		for _, exerciseSet := range p.ExerciseSets {
+			setOccurrences := editedSetOccurrences(occurrences, storedOccurrences, exerciseSet)
 			for position, set := range exerciseSet.Sets {
 				sets = append(sets, &models.SetSetter{
-					UserID:          omit.From(workout.UserID),
-					WorkoutID:       omit.From(workout.ID),
-					ExerciseID:      omit.From(exerciseSet.ExerciseID),
-					Reps:            omit.From(safe.Int32FromInt(set.Reps)),
-					Weight:          omit.From(weightunit.ToKilograms(set.Weight, set.WeightUnit)),
-					WeightUnit:      omit.From(string(weightunit.Normalize(set.WeightUnit))),
-					Distance:        omit.From(distanceunit.ToKilometers(set.Distance, set.DistanceUnit)),
-					DistanceUnit:    omit.From(string(distanceunit.Normalize(set.DistanceUnit))),
-					DurationSeconds: omit.From(safe.Int32FromInt(set.DurationSeconds)),
-					CreatedAt:       omit.From(setCreatedAt),
-					Position:        omit.From(safe.Int32FromInt(position)),
-					WorkoutGroupExerciseID: occurrenceOf(occurrences, setOccurrence{
-						exerciseID: exerciseSet.ExerciseID,
-						position:   position,
-					}),
+					UserID:                 omit.From(workout.UserID),
+					WorkoutID:              omit.From(workout.ID),
+					ExerciseID:             omit.From(exerciseSet.ExerciseID),
+					Reps:                   omit.From(safe.Int32FromInt(set.Reps)),
+					Weight:                 omit.From(weightunit.ToKilograms(set.Weight, set.WeightUnit)),
+					WeightUnit:             omit.From(string(weightunit.Normalize(set.WeightUnit))),
+					Distance:               omit.From(distanceunit.ToKilometers(set.Distance, set.DistanceUnit)),
+					DistanceUnit:           omit.From(string(distanceunit.Normalize(set.DistanceUnit))),
+					DurationSeconds:        omit.From(safe.Int32FromInt(set.DurationSeconds)),
+					CreatedAt:              omit.From(setCreatedAt),
+					Position:               omit.From(safe.Int32FromInt(position)),
+					WorkoutGroupExerciseID: setOccurrences[position],
 				})
 			}
 
