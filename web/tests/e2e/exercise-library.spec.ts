@@ -129,3 +129,25 @@ test.describe('picking an exercise out of the library', () => {
     })
   })
 })
+
+// Each submit mints its own id, so a second tap on a slow connection used to
+// file a second, identical exercise.
+test('files an exercise once when Create is tapped twice in flight @mutation', async ({ page }) => {
+  const exerciseName = `E2E Double Tap ${Date.now()}`
+  let creates = 0
+  await logIn(page)
+  await page.route('**/CreateExercise', async (route) => {
+    creates += 1
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+    await route.continue()
+  })
+
+  await page.goto('/exercises/create')
+  await page.getByRole('textbox', { name: english.name, exact: true }).fill(exerciseName)
+  await page.getByRole('button', { name: english.create }).dblclick()
+  await expect(page).toHaveURL(/\/exercises$/)
+
+  await page.getByLabel('Search exercises').fill(exerciseName)
+  await expect(page.getByRole('link', { name: new RegExp(exerciseName) })).toHaveCount(1)
+  expect(creates).toBe(1)
+})
