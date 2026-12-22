@@ -28,7 +28,7 @@ const placeholders = (message: string) =>
 // out. Each needs the code that builds it named beside it, because a prefix
 // listed here is a prefix the orphan check can no longer see into.
 const assembledPrefixes = [
-  // `activity.${bucket}` in utils/activityBuckets.ts, for both bucket sets.
+  // `activity.${bucket}` in utils/activityBuckets.ts.
   'activity.',
 ]
 

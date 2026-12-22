@@ -17,13 +17,7 @@ test.beforeAll(resetSeedData)
 
 // The library groups by when an exercise was last performed, most recent
 // bucket first, so this is the order the headings must appear in.
-const activityBucketLabels = [
-  'Today',
-  'Last week',
-  'Last month',
-  'Older than a month',
-  'Not tried yet',
-]
+const activityBucketLabels = ['Today', 'Last week', 'Last month', 'Try or revisit']
 
 // The exercises a block holds, as its rows. The form's name field is a list
 // item too, so the ordered list is what separates the exercises from it — and

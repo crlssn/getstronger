@@ -901,9 +901,12 @@ test.describe('planned workouts and history', () => {
     await expect(upNext).toHaveAttribute('href', /\?plan_id=/)
     await upNext.click()
 
+    // count() does not wait, and the Routines tab's card menus carry
+    // aria-expanded too: count only once the session has opened a station.
+    await expect(page).toHaveURL(/\/workouts\/routine\//)
+    const exercise = await openExerciseName(page)
     const stations = stationHeaders(page)
     const stationCount = await stations.count()
-    const exercise = await openExerciseName(page)
     await logFirstSet(page, exercise, '30', '6')
     await page.getByRole('button', { name: 'Complete exercise' }).click()
 
