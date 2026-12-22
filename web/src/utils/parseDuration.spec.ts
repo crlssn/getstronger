@@ -33,16 +33,31 @@ describe('parseDuration', () => {
     expect(parseDuration('abc', 90)).toBe(90)
     expect(parseDuration('-1:30', 90)).toBe(90)
     expect(parseDuration('1:-30', 90)).toBe(90)
+    expect(parseDuration('1:2:3:4', 90)).toBe(90)
   })
 
   test('has nothing to keep when there was no previous value', () => {
     expect(parseDuration('abc')).toBeUndefined()
   })
 
-  // Seconds past 59 belong in the minutes, and the field caps rather than
-  // silently rolling them over.
-  test('caps the seconds half at 59', () => {
-    expect(parseDuration('1:90')).toBe(119)
+  test('reads hours, minutes and seconds from a three-part colon form', () => {
+    expect(parseDuration('1:05:00')).toBe(3900)
+    expect(parseDuration('2:00:30')).toBe(7230)
+    expect(parseDuration('65:00')).toBe(3900)
+  })
+
+  // The stopwatch reads 1:05:00 for what you type as "10500".
+  test('reads the digits before the last four as hours', () => {
+    expect(parseDuration('10500')).toBe(3900)
+    expect(parseDuration('123456')).toBe(12 * 3600 + 34 * 60 + 56)
+  })
+
+  // Both forms must agree on what "90 seconds" means.
+  test('carries 60 or more seconds into the minutes in both forms', () => {
+    expect(parseDuration('1:90')).toBe(150)
+    expect(parseDuration('190')).toBe(150)
+    expect(parseDuration('1:90:00')).toBe(9000)
+    expect(parseDuration('19000')).toBe(9000)
   })
 
   test('ignores stray characters around the digits', () => {
