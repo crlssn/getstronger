@@ -27,6 +27,7 @@ export const CreateExercise = () => {
   const { t } = useTranslation()
   const leave = useLeave()
   const [values, setValues] = useState(blankExercise)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
 
   // Filing a movement must not depend on the network: the create is queued for
@@ -39,25 +40,32 @@ export const CreateExercise = () => {
   }
 
   const onSubmit = async () => {
+    // Each submit mints its own id, so a second tap would file a second exercise.
+    if (saving) return
+    setSaving(true)
     setError(undefined)
-    // The id is minted here rather than by the server, so a routine or a
-    // workout can reference the exercise before the create has been sent.
-    const request = create(CreateExerciseRequestSchema, { ...values, id: randomUUID() })
-    const res = await createExercise(request)
-    if (!res) {
-      const message = consumeRequestError()
-      if (consumeRequestOffline()) {
-        await createExerciseOffline(request)
+    try {
+      // The id is minted here rather than by the server, so a routine or a
+      // workout can reference the exercise before the create has been sent.
+      const request = create(CreateExerciseRequestSchema, { ...values, id: randomUUID() })
+      const res = await createExercise(request)
+      if (!res) {
+        const message = consumeRequestError()
+        if (consumeRequestOffline()) {
+          await createExerciseOffline(request)
+          return
+        }
+
+        setError(message ?? t('common.somethingWentWrong'))
         return
       }
 
-      setError(message ?? t('common.somethingWentWrong'))
-      return
+      posthog.capture('exercise_created')
+      useToastStore.getState().success(t('exercise.form.created'))
+      await leave('/exercises')
+    } finally {
+      setSaving(false)
     }
-
-    posthog.capture('exercise_created')
-    useToastStore.getState().success(t('exercise.form.created'))
-    await leave('/exercises')
   }
 
   return (
@@ -67,6 +75,7 @@ export const CreateExercise = () => {
       onSubmit={() => void onSubmit()}
       submitLabel={t('exercise.create')}
       offerLibrary
+      saving={saving}
       error={error}
     />
   )

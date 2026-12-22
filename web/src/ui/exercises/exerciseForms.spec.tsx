@@ -163,6 +163,31 @@ describe('CreateExercise', () => {
     })
   })
 
+  // Each submit mints its own id, so a second tap on a slow connection filed a
+  // second, identical exercise.
+  test('sends one create however often it is tapped while in flight', async () => {
+    mocked.createExercise.mockReturnValue(new Promise(() => {}))
+    render(<CreateExercise />)
+
+    await userEvent.type(nameField(), 'Squat')
+    await userEvent.click(submit('Create exercise'))
+    await userEvent.click(submit('Create exercise'))
+
+    expect(submit('Create exercise')).toBeDisabled()
+    expect(mocked.createExercise).toHaveBeenCalledTimes(1)
+  })
+
+  test('can be submitted again once a create is refused', async () => {
+    mocked.createExercise.mockResolvedValue(undefined)
+    render(<CreateExercise />)
+
+    await userEvent.type(nameField(), 'Squat')
+    await userEvent.click(submit('Create exercise'))
+
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument()
+    expect(submit('Create exercise')).toBeEnabled()
+  })
+
   test('says a refused create was refused rather than queueing it', async () => {
     mocked.createExercise.mockResolvedValue(undefined)
     render(<CreateExercise />)

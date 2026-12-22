@@ -33,6 +33,8 @@ interface Props {
    * exercise does; renaming one that already has history does not.
    */
   offerLibrary?: boolean
+  /** Whether a submit is in flight, which holds the button until it settles. */
+  saving?: boolean
   /** Why the last save failed, rendered inline beside the submit. */
   error?: string
 }
@@ -50,6 +52,7 @@ export const ExerciseForm = ({
   submitLabel,
   metricsLocked = false,
   offerLibrary = false,
+  saving = false,
   error,
 }: Props) => {
   const { t, i18n } = useTranslation()
@@ -138,7 +141,7 @@ export const ExerciseForm = ({
       {/* Pinned rather than parked at the end of the scroll, where the tab
           bar sliced it in half. */}
       <AppFormFooter error={error}>
-        <AppButton type="submit" colour="primary" size="lg">
+        <AppButton type="submit" colour="primary" size="lg" disabled={saving}>
           {submitLabel}
         </AppButton>
       </AppFormFooter>
