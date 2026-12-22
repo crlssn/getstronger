@@ -506,6 +506,23 @@ test.describe('quick workout lifecycle', () => {
     await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
   })
 
+  // Assisted pull-ups and dips are logged as negative load, which the server
+  // accepts; completing the exercise used to discard the set as half-typed.
+  test('saves an assisted set logged with a negative weight @mutation', async ({ page }) => {
+    await page.goto('/workouts/quick')
+    const exercise = await addFirstExercise(page)
+
+    await page.getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true }).fill('-20')
+    await page.getByRole('textbox', { name: `${exercise} set 1 reps`, exact: true }).fill('8')
+    await page.getByRole('button', { name: 'Complete exercise' }).click()
+    await finishAndSave(page)
+    await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+
+    const sets = page.getByRole('table', { name: `${exercise} sets` })
+    await expect(sets.getByRole('row')).toHaveCount(2)
+    await expect(sets.getByRole('row').nth(1)).toContainText('-20')
+  })
+
   test('gives a record to the first of the sets that tie for it @mutation', async ({ page }) => {
     await page.goto('/workouts/quick')
     const exercise = await addFirstExercise(page)

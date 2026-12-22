@@ -8,6 +8,7 @@ import {
   formatMeasurementDuration,
   formatSetPace,
   isDistanceTimeExercise,
+  isExerciseSetComplete,
   paceIn,
   speedIn,
   spokenDuration,
@@ -31,6 +32,23 @@ describe('formatDurationDisplay', () => {
   it('drops the zero part', () => {
     expect(formatDurationDisplay(1800)).toBe('30 min')
     expect(formatDurationDisplay(45)).toBe('45 sec')
+  })
+})
+
+describe('isExerciseSetComplete', () => {
+  // Assisted pull-ups and dips are logged as negative load, and the server
+  // accepts them; the set is as finished as any other.
+  it('counts an assisted set with a negative weight as complete', () => {
+    expect(isExerciseSetComplete({ weight: -20, reps: 8 })).toBe(true)
+  })
+
+  it('counts a bodyweight set at zero as complete', () => {
+    expect(isExerciseSetComplete({ weight: 0, reps: 8 })).toBe(true)
+  })
+
+  it('leaves a set without reps incomplete, whatever its weight', () => {
+    expect(isExerciseSetComplete({ weight: -20 })).toBe(false)
+    expect(isExerciseSetComplete({ weight: -20, reps: 0 })).toBe(false)
   })
 })
 
