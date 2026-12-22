@@ -30,6 +30,7 @@ type stubSources struct {
 	listWorkoutsErr  error
 	activePlanErr    error
 	personalBestsErr error
+	workoutLikesErr  error
 }
 
 func (s stubSources) ListRoutines(_ context.Context, _ ...repo.ListRoutineOpt) ([]*training.Routine, error) {
@@ -56,6 +57,12 @@ func (s stubSources) CountWorkouts(_ context.Context, _ uuid.UUID) (int64, error
 	return s.workoutCount, s.workoutCountErr
 }
 
+func (s stubSources) ListWorkoutLikes(
+	_ context.Context, _ uuid.UUID, _ ...uuid.UUID,
+) (map[uuid.UUID]training.WorkoutLikes, error) {
+	return nil, s.workoutLikesErr
+}
+
 func dashboardOf(t *testing.T, sources stubSources) (context.Context, *dashboard) {
 	t.Helper()
 	ctx := xcontext.WithUserID(context.Background(), uuid.Must(uuid.NewV4()))
@@ -69,6 +76,14 @@ func dashboardOf(t *testing.T, sources stubSources) (context.Context, *dashboard
 func TestDashboardFailsWhenTheWorkoutCountCannotBeRead(t *testing.T) {
 	t.Parallel()
 	ctx, handler := dashboardOf(t, stubSources{workoutCountErr: errCountUnavailable})
+
+	_, err := handler.GetDashboard(ctx, connect.NewRequest(&apiv1.GetDashboardRequest{}))
+	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
+}
+
+func TestDashboardFailsWhenTheRepsCannotBeCounted(t *testing.T) {
+	t.Parallel()
+	ctx, handler := dashboardOf(t, stubSources{workoutLikesErr: errCountUnavailable})
 
 	_, err := handler.GetDashboard(ctx, connect.NewRequest(&apiv1.GetDashboardRequest{}))
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))

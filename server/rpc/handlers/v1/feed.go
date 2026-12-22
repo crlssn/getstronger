@@ -44,7 +44,6 @@ func (h *feedHandler) ListFeedItems(ctx context.Context, req *connect.Request[ap
 		repo.ListWorkoutsLoadSets(),
 		repo.ListWorkoutsLoadUser(),
 		repo.ListWorkoutsLoadComments(),
-		repo.ListWorkoutsLoadLikes(),
 		repo.ListWorkoutsWithLimit(limit + 1),
 		repo.ListWorkoutsWithPageToken(req.Msg.GetPagination().GetPageToken()),
 	}
@@ -84,9 +83,15 @@ func (h *feedHandler) ListFeedItems(ctx context.Context, req *connect.Request[ap
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
+	likes, err := h.repo.ListWorkoutLikes(ctx, userID, workoutIDs(paginated.Items)...)
+	if err != nil {
+		log.Error("List workout likes for feed", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInternal, nil)
+	}
+
 	return &connect.Response[apiv1.ListFeedItemsResponse]{
 		Msg: &apiv1.ListFeedItemsResponse{
-			Items: parser.FeedItemSlice(paginated.Items, personalBests, userID),
+			Items: parser.FeedItemSlice(paginated.Items, personalBests, likes),
 			Pagination: &apiv1.PaginationResponse{
 				NextPageToken: paginated.NextPageToken,
 			},
