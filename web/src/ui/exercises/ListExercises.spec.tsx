@@ -147,8 +147,20 @@ describe('ListExercises', () => {
       within(groupNamed('Today')).getByRole('link', { name: /Bench press/ }),
     ).toBeInTheDocument()
     expect(
-      within(groupNamed('Older than a month')).getByRole('link', { name: /Treadmill run/ }),
+      within(groupNamed('Try or revisit')).getByRole('link', { name: /Treadmill run/ }),
     ).toBeInTheDocument()
+  })
+
+  // The activity store stops paging a month back, so an exercise with no date
+  // may well have been trained before then; calling it untried would be false.
+  test('files an exercise with no recent date with the long-unused ones', async () => {
+    useActivityStore.setState({ exerciseLastPerformed: { run: daysAgo(200) } })
+    render()
+
+    await screen.findByRole('link', { name: /Bench press/ })
+    const revisit = groupNamed('Try or revisit')
+    expect(within(revisit).getByRole('link', { name: /Bench press/ })).toBeInTheDocument()
+    expect(within(revisit).getByRole('link', { name: /Treadmill run/ })).toBeInTheDocument()
   })
 
   describe('search', () => {

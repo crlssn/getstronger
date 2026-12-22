@@ -20,7 +20,7 @@ import { DropdownButton } from '@/ui/components/DropdownButton'
 import { ExerciseTags } from '@/ui/exercises/ExerciseTags'
 import { RoutineStartCard } from '@/ui/features/RoutineStartCard'
 import { TrainingTabs } from '@/ui/features/TrainingTabs'
-import { groupByRoutineActivity } from '@/utils/activityGroups'
+import { groupByActivity } from '@/utils/activityGroups'
 import { appendPage } from '@/utils/appendPage'
 import { formatDateTime } from '@/utils/datetime'
 import { estimatedSessionMinutes } from '@/utils/sessionEstimate'
@@ -79,7 +79,7 @@ export const ListRoutines = () => {
 
   const groups = useMemo(
     () =>
-      groupByRoutineActivity(
+      groupByActivity(
         filtered,
         (routine) => lastPerformedIn(routineLastPerformed, routine.id),
         (routine) => routine.name,

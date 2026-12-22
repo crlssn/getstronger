@@ -545,8 +545,6 @@ export const en = {
     today: 'Today',
     week: 'Last week',
     month: 'Last month',
-    older: 'Older than a month',
-    never: 'Not tried yet',
     revisit: 'Try or revisit',
   },
   routine: {
@@ -1562,8 +1560,6 @@ export const sv = {
     today: 'Idag',
     week: 'Senaste veckan',
     month: 'Senaste månaden',
-    older: 'Äldre än en månad',
-    never: 'Inte provad ännu',
     revisit: 'Prova eller återuppta',
   },
   routine: {
