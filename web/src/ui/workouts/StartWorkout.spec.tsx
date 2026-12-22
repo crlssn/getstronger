@@ -1174,6 +1174,21 @@ describe('StartWorkout', () => {
       expect(sets?.[0].weight).toBe(80)
     })
 
+    // An assisted lift is logged as negative load, and is as finished as any
+    // other set: completing must keep it rather than discard it as half-typed.
+    test('keeps an assisted set logged with a negative weight', async () => {
+      const user = userEvent.setup()
+      await renderWorkout()
+
+      await user.type(setField('Bench Press set 1 weight'), '-20')
+      await user.type(setField('Bench Press set 1 reps'), '8')
+      await user.click(primaryAction())
+
+      const sets = useWorkoutStore.getState().workouts[routineID]?.exerciseSets?.[benchPress.id]
+      expect(sets).toHaveLength(1)
+      expect(sets?.[0]).toMatchObject({ weight: -20, reps: 8 })
+    })
+
     // Blocked, not disabled: the dominant control stays live and says what is
     // missing when it is pressed.
     test('says what is missing rather than greying the button out', async () => {

@@ -55,7 +55,8 @@ const hasMeasurementValue = (set: Partial<Set>, field: MeasurementField) => {
 const isMeasurementComplete = (set: Partial<Set>, field: MeasurementField) => {
   const value = Number(set[field])
   if (!Number.isFinite(value)) return false
-  if (field === 'weight') return value >= 0
+  // Any load counts: zero is bodyweight, and below zero is an assisted lift.
+  if (field === 'weight') return true
   return value > 0 && ((field !== 'reps' && field !== 'durationSeconds') || Number.isInteger(value))
 }
 
