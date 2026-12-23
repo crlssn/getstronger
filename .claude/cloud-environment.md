@@ -177,6 +177,9 @@ set -u
 export MISE_YES=1
 repo=/home/user/getstronger
 export PATH="/root/go/bin:$PATH"
+# That export dies with this script; sessions start from a login shell, which
+# reads /etc/profile.d, and the snapshot keeps the file.
+echo 'export PATH="/root/go/bin:$PATH"' > /etc/profile.d/go-bin.sh || true
 # 'go install' otherwise picks the oldest toolchain each module allows, and a
 # golangci-lint built by Go 1.26 refuses .golangci.yml for targeting 1.27.1.
 export GOTOOLCHAIN=go1.27.1
@@ -221,4 +224,6 @@ next session rebuilds it. The cache also expires on its own after about a week.
 
 Trigger the routine by hand rather than waiting four hours, and read the run
 log: the environment lines at the top say whether the setup script ran, and
-`ls /root/go/bin` plus `mise ls` say what actually landed.
+`ls /root/go/bin` plus `mise ls` say what actually landed. `command -v gofumpt`
+should answer `/root/go/bin/gofumpt`; if it answers nothing, the tools are
+built but not on the session's PATH.
