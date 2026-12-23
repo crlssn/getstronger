@@ -88,6 +88,40 @@ var Notifications = Table[
 			Where:         "",
 			Include:       []string{},
 		},
+		IdxNotificationsPayloadActorID: index{
+			Type: "btree",
+			Name: "idx_notifications_payload_actor_id",
+			Columns: []indexColumn{
+				{
+					Name:         "(payload ->> 'actorId'::text)",
+					Desc:         null.FromCond(false, true),
+					IsExpression: true,
+				},
+			},
+			Unique:        false,
+			Comment:       "",
+			NullsFirst:    []bool{false},
+			NullsDistinct: false,
+			Where:         "",
+			Include:       []string{},
+		},
+		IdxNotificationsPayloadWorkoutID: index{
+			Type: "btree",
+			Name: "idx_notifications_payload_workout_id",
+			Columns: []indexColumn{
+				{
+					Name:         "(payload ->> 'workoutId'::text)",
+					Desc:         null.FromCond(false, true),
+					IsExpression: true,
+				},
+			},
+			Unique:        false,
+			Comment:       "",
+			NullsFirst:    []bool{false},
+			NullsDistinct: false,
+			Where:         "",
+			Include:       []string{},
+		},
 		IdxNotificationsUserIDCreatedAt: index{
 			Type: "btree",
 			Name: "idx_notifications_user_id_created_at",
@@ -191,15 +225,17 @@ func (c notificationColumns) AsSlice() []column {
 }
 
 type notificationIndexes struct {
-	NotificationsPkey               index
-	IdxNotificationsUserIDCreatedAt index
-	IdxNotificationsUserIDEventID   index
-	IdxNotificationsUserIDReadAt    index
+	NotificationsPkey                index
+	IdxNotificationsPayloadActorID   index
+	IdxNotificationsPayloadWorkoutID index
+	IdxNotificationsUserIDCreatedAt  index
+	IdxNotificationsUserIDEventID    index
+	IdxNotificationsUserIDReadAt     index
 }
 
 func (i notificationIndexes) AsSlice() []index {
 	return []index{
-		i.NotificationsPkey, i.IdxNotificationsUserIDCreatedAt, i.IdxNotificationsUserIDEventID, i.IdxNotificationsUserIDReadAt,
+		i.NotificationsPkey, i.IdxNotificationsPayloadActorID, i.IdxNotificationsPayloadWorkoutID, i.IdxNotificationsUserIDCreatedAt, i.IdxNotificationsUserIDEventID, i.IdxNotificationsUserIDReadAt,
 	}
 }
 
