@@ -270,15 +270,29 @@ export const formatExerciseSet = (set: Partial<Set>, exercise?: Pick<Exercise, '
 /**
  * The best of an exercise's sets, ranked the way the server ranks personal
  * bests: its measurements compared in order, the earliest set taking a tie.
+ *
+ * More of a measurement is the better set, except for a time paired with a
+ * distance, where less of it is — which is `personal_best_rank` in migration
+ * 067. The two have to agree: the set a row calls best is the one holding the
+ * record.
  */
 export const bestExerciseSet = <T extends Partial<Set>>(
   sets: readonly T[],
   exercise?: Pick<Exercise, 'metrics'>,
 ): T | undefined => {
   const fields = measurementsForExercise(exercise).map(({ field }) => field)
+  // Furthest first, then quickest at that distance: the pace reading every
+  // screen showing one of these sets already displays. A distance logged with
+  // no time on it is no pace at all, so it ranks last rather than fastest.
+  const paced = fields.includes('distance') && fields.includes('durationSeconds')
+  const rank = (set: T, field: MeasurementField) => {
+    const value = Number(set[field] ?? 0)
+    if (field !== 'durationSeconds' || !paced) return value
+    return value > 0 ? -value : -Infinity
+  }
   const beats = (set: T, best: T) => {
-    const field = fields.find((name) => Number(set[name] ?? 0) !== Number(best[name] ?? 0))
-    return field !== undefined && Number(set[field] ?? 0) > Number(best[field] ?? 0)
+    const field = fields.find((name) => rank(set, name) !== rank(best, name))
+    return field !== undefined && rank(set, field) > rank(best, field)
   }
   return sets.reduce<T | undefined>(
     (best, set) => (!best || beats(set, best) ? set : best),

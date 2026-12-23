@@ -176,8 +176,9 @@ describe('formatExerciseSet', () => {
   })
 })
 
-// The same order the server ranks personal bests in (059_personal_bests), so the
-// best set a row names is never a different set from the one holding the record.
+// The same order the server ranks personal bests in (067_personal_best_pace), so
+// the best set a row names is never a different set from the one holding the
+// record.
 describe('bestExerciseSet', () => {
   const lift = { metrics: [ExerciseMetric.WEIGHT, ExerciseMetric.REPS] }
 
@@ -204,6 +205,36 @@ describe('bestExerciseSet', () => {
       { id: 'b', distance: 4, durationSeconds: 1800, weight: 20 },
     ]
     expect(bestExerciseSet(sets, distanceTime)?.id).toBe('a')
+  })
+
+  // Paired with distance, time reads the other way round: the record is the
+  // fastest run at the furthest distance, which is the pace every screen
+  // showing one of these sets already displays.
+  it('takes the furthest run, then the quickest at that distance', () => {
+    const sets = [
+      { id: 'a', distance: 0.1, durationSeconds: 20 },
+      { id: 'b', distance: 0.2, durationSeconds: 50 },
+      { id: 'c', distance: 0.1, durationSeconds: 12 },
+    ]
+    expect(bestExerciseSet(sets, distanceTime)?.id).toBe('b')
+    expect(bestExerciseSet(sets.slice(0, 1).concat(sets[2]), distanceTime)?.id).toBe('c')
+  })
+
+  it('is no record for a distance logged with no time on it', () => {
+    const sets = [
+      { id: 'a', distance: 0.1, durationSeconds: 0 },
+      { id: 'b', distance: 0.1, durationSeconds: 12 },
+    ]
+    expect(bestExerciseSet(sets, distanceTime)?.id).toBe('b')
+  })
+
+  it('still takes the longest hold when time is measured alone', () => {
+    const hold = { metrics: [ExerciseMetric.TIME] }
+    const sets = [
+      { id: 'a', durationSeconds: 30 },
+      { id: 'b', durationSeconds: 60 },
+    ]
+    expect(bestExerciseSet(sets, hold)?.id).toBe('b')
   })
 
   it('has no best set among none', () => {

@@ -165,3 +165,67 @@ func mustFindProjectRoot(t *testing.T) string {
 	t.Fatal("project root not found")
 	return ""
 }
+
+// An exercise measured by distance and time, with two runs over the same
+// 100 m. 059's ranking gives the record to the slower of them, which is the
+// state 067 meets. The plank is the control: time measured on its own still
+// ranks the longest hold first, so its record must not move.
+const fixture067 = `
+INSERT INTO public.auth (id, email, password)
+VALUES ('aaaaaaaa-0067-4000-8000-000000000011', 'backfillpace@getstronger.test', ''::bytea);
+
+INSERT INTO public.users (id, auth_id, name, username)
+VALUES ('bbbbbbbb-0067-4000-8000-000000000011', 'aaaaaaaa-0067-4000-8000-000000000011', 'Back Pace',
+        'backpace');
+
+INSERT INTO public.exercises (id, user_id, title, metrics)
+VALUES ('cccccccc-0067-4000-8000-000000000011', 'bbbbbbbb-0067-4000-8000-000000000011', 'Sprint',
+        ARRAY ['distance', 'time']),
+       ('cccccccc-0067-4000-8000-000000000012', 'bbbbbbbb-0067-4000-8000-000000000011', 'Plank',
+        ARRAY ['time']);
+
+INSERT INTO public.workouts (id, user_id, name, started_at, finished_at)
+VALUES ('dddddddd-0067-4000-8000-000000000011', 'bbbbbbbb-0067-4000-8000-000000000011', 'Track',
+        now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
+
+-- One statement per set, so the promotion trigger decides each record the way
+-- a saved session would.
+INSERT INTO public.sets (workout_id, exercise_id, user_id, weight, reps, distance, duration_seconds, position)
+VALUES ('dddddddd-0067-4000-8000-000000000011', 'cccccccc-0067-4000-8000-000000000011',
+        'bbbbbbbb-0067-4000-8000-000000000011', 0, 0, 0.1, 12, 0);
+INSERT INTO public.sets (workout_id, exercise_id, user_id, weight, reps, distance, duration_seconds, position)
+VALUES ('dddddddd-0067-4000-8000-000000000011', 'cccccccc-0067-4000-8000-000000000011',
+        'bbbbbbbb-0067-4000-8000-000000000011', 0, 0, 0.1, 20, 1);
+INSERT INTO public.sets (workout_id, exercise_id, user_id, weight, reps, distance, duration_seconds, position)
+VALUES ('dddddddd-0067-4000-8000-000000000011', 'cccccccc-0067-4000-8000-000000000012',
+        'bbbbbbbb-0067-4000-8000-000000000011', 0, 0, 0, 30, 2);
+INSERT INTO public.sets (workout_id, exercise_id, user_id, weight, reps, distance, duration_seconds, position)
+VALUES ('dddddddd-0067-4000-8000-000000000011', 'cccccccc-0067-4000-8000-000000000012',
+        'bbbbbbbb-0067-4000-8000-000000000011', 0, 0, 0, 60, 3);
+`
+
+// TestMigration067RerecordsDistanceAndTimeBests covers the half of 067 that
+// the schema-complete suites cannot reach: replacing the function changes what
+// every later save decides, while the records already stored were decided the
+// old way and stay wrong until something re-derives them.
+func TestMigration067RerecordsDistanceAndTimeBests(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	db := runMigration(t, "067", "066_zz_pace_fixture.sql", fixture067)
+
+	durationOfBest := func(exerciseID string) int {
+		var seconds int
+		require.NoError(t, db.QueryRowContext(ctx, `
+			SELECT s.duration_seconds
+			FROM public.personal_bests pb
+			         JOIN public.sets s ON s.id = pb.set_id
+			WHERE pb.exercise_id = $1`, exerciseID).Scan(&seconds))
+		return seconds
+	}
+
+	require.Equal(t, 12, durationOfBest("cccccccc-0067-4000-8000-000000000011"),
+		"the record stored for the slower run is re-derived to the faster one")
+	require.Equal(t, 60, durationOfBest("cccccccc-0067-4000-8000-000000000012"),
+		"a hold measured in time alone is left alone")
+}
