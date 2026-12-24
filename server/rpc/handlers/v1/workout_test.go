@@ -985,6 +985,7 @@ func (s *workoutSuite) TestLikeWorkout() {
 func (s *workoutSuite) TestUnlikeWorkout() {
 	s.Run("ok_takes_the_rep_back", func() {
 		like := s.factory.NewWorkoutLike()
+		other := s.factory.NewWorkoutLike(factory.WorkoutLikeWorkoutID(like.WorkoutID))
 
 		ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
 		ctx = xcontext.WithUserID(ctx, like.UserID)
@@ -999,6 +1000,13 @@ func (s *workoutSuite) TestUnlikeWorkout() {
 		).Exists(context.Background(), bob.NewDB(s.container.DB))
 		s.Require().NoError(err)
 		s.Require().False(exists)
+
+		// Only the caller's rep goes; another athlete's on the same workout stays.
+		exists, err = models.WorkoutLikes.Query(
+			models.SelectWhere.WorkoutLikes.ID.EQ(other.ID),
+		).Exists(context.Background(), bob.NewDB(s.container.DB))
+		s.Require().NoError(err)
+		s.Require().True(exists)
 	})
 
 	s.Run("ok_taking_back_a_rep_that_was_never_there", func() {
