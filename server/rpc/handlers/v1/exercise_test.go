@@ -804,6 +804,41 @@ func (s *exerciseSuite) TestDeleteExercise() {
 	}
 }
 
+// stranger returns a context authenticated as a new athlete who owns nothing.
+func (s *exerciseSuite) stranger() context.Context {
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	return xcontext.WithUserID(ctx, s.factory.NewUser().ID)
+}
+
+func (s *exerciseSuite) TestUpdateExerciseRefusesAnotherAthletesExercise() {
+	owner := s.factory.NewUser()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(owner.ID), factory.ExerciseTitle("Private"))
+
+	_, err := s.handler.UpdateExercise(s.stranger(), connect.NewRequest(&v1.UpdateExerciseRequest{
+		Exercise:   &v1.Exercise{Id: exercise.ID.String(), Name: "Taken over"},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"name"}},
+	}))
+	s.Require().Equal(connect.CodeFailedPrecondition, connect.CodeOf(err))
+
+	kept, err := models.FindExercise(context.Background(), bob.NewDB(s.container.DB), exercise.ID)
+	s.Require().NoError(err)
+	s.Require().Equal("Private", kept.Title)
+}
+
+func (s *exerciseSuite) TestDeleteExerciseRefusesAnotherAthletesExercise() {
+	owner := s.factory.NewUser()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(owner.ID))
+
+	_, err := s.handler.DeleteExercise(s.stranger(), connect.NewRequest(&v1.DeleteExerciseRequest{
+		Id: exercise.ID.String(),
+	}))
+	s.Require().Equal(connect.CodeFailedPrecondition, connect.CodeOf(err))
+
+	kept, err := models.FindExercise(context.Background(), bob.NewDB(s.container.DB), exercise.ID)
+	s.Require().NoError(err)
+	s.Require().True(kept.DeletedAt.IsNull())
+}
+
 func (s *exerciseSuite) TestListExercises() { //nolint:maintidx
 	type expected struct {
 		err error
