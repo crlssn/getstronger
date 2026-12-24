@@ -2039,6 +2039,7 @@ func (s *repoSuite) TestDeleteWorkoutLike() {
 	db := bob.NewDB(s.container.DB)
 
 	like := s.factory.NewWorkoutLike()
+	other := s.factory.NewWorkoutLike(factory.WorkoutLikeWorkoutID(like.WorkoutID))
 	params := repo.DeleteWorkoutLikeParams{UserID: like.UserID, WorkoutID: like.WorkoutID}
 
 	s.Require().NoError(s.repo.DeleteWorkoutLike(ctx, params))
@@ -2046,6 +2047,11 @@ func (s *repoSuite) TestDeleteWorkoutLike() {
 	exists, err := models.WorkoutLikes.Query(models.SelectWhere.WorkoutLikes.ID.EQ(like.ID)).Exists(ctx, db)
 	s.Require().NoError(err)
 	s.Require().False(exists)
+
+	// Another athlete's rep on the same workout is theirs to take back.
+	exists, err = models.WorkoutLikes.Query(models.SelectWhere.WorkoutLikes.ID.EQ(other.ID)).Exists(ctx, db)
+	s.Require().NoError(err)
+	s.Require().True(exists)
 
 	// Taking back a rep that is not there changes nothing.
 	s.Require().NoError(s.repo.DeleteWorkoutLike(ctx, params))

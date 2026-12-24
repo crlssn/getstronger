@@ -714,6 +714,11 @@ func (s *userSuite) TestUnfollowUser() {
 			FollowerID: follower.ID,
 			FolloweeID: followee.ID,
 		}))
+		other := s.factory.NewUser()
+		s.Require().NoError(s.repo.Follow(ctx, repo.FollowParams{
+			FollowerID: other.ID,
+			FolloweeID: followee.ID,
+		}))
 
 		_, err := s.handler.UnfollowUser(ctx, &connect.Request[v1.UnfollowUserRequest]{
 			Msg: &v1.UnfollowUserRequest{UnfollowId: followee.ID.String()},
@@ -723,6 +728,11 @@ func (s *userSuite) TestUnfollowUser() {
 		followed, err := s.repo.IsUserFollowedByUserID(ctx, &account.User{ID: followee.ID}, follower.ID)
 		s.Require().NoError(err)
 		s.Require().False(followed)
+
+		// Only the caller's follow goes; the athlete keeps their other followers.
+		followed, err = s.repo.IsUserFollowedByUserID(ctx, &account.User{ID: followee.ID}, other.ID)
+		s.Require().NoError(err)
+		s.Require().True(followed)
 	})
 
 	// Deleting nothing is not an error: the client's view of who it follows may
