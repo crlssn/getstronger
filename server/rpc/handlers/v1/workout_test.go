@@ -718,12 +718,18 @@ func (s *workoutSuite) TestGetPaceReferenceIgnoresAnotherAthletesSession() {
 	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
 	ctx = xcontext.WithUserID(ctx, user.ID)
 
-	res, err := s.handler.GetPaceReference(ctx, connect.NewRequest(&apiv1.GetPaceReferenceRequest{
-		RoutineId: routine.ID.String(),
-		Reference: apiv1.PaceReference_PACE_REFERENCE_BEST,
-	}))
-	s.Require().NoError(err)
-	s.Require().Empty(res.Msg.GetRecordingJson())
+	// Each reference kind runs its own query, so each needs its own owner filter.
+	for _, reference := range []apiv1.PaceReference{
+		apiv1.PaceReference_PACE_REFERENCE_PREVIOUS,
+		apiv1.PaceReference_PACE_REFERENCE_BEST,
+	} {
+		res, err := s.handler.GetPaceReference(ctx, connect.NewRequest(&apiv1.GetPaceReferenceRequest{
+			RoutineId: routine.ID.String(),
+			Reference: reference,
+		}))
+		s.Require().NoError(err, reference.String())
+		s.Require().Empty(res.Msg.GetRecordingJson(), reference.String())
+	}
 }
 
 func (s *workoutSuite) TestGetPaceReferenceRejectsAMalformedRoutineID() {

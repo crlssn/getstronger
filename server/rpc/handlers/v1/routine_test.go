@@ -228,6 +228,53 @@ func (s *routineSuite) TestDeleteRoutineRefusesAnotherAthletesRoutine() {
 	s.Require().Len(logs.FilterMessage("Routine not owned for deletion").FilterLevelExact(zap.WarnLevel).All(), 1)
 }
 
+// Someone else's routine reads as a missing one: the refusal says nothing about
+// whether the id exists.
+func (s *routineSuite) TestUpdateRoutineRefusesAnotherAthletesRoutine() {
+	ownerCtx, owner := s.athlete()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(owner.ID))
+	created, err := s.handler.CreateRoutine(ownerCtx, connect.NewRequest(&apiv1.CreateRoutineRequest{
+		Name:        "Private",
+		ExerciseIds: []string{exercise.ID.String()},
+	}))
+	s.Require().NoError(err)
+
+	strangerCtx, _ := s.stranger()
+	_, err = s.handler.UpdateRoutine(strangerCtx, connect.NewRequest(&apiv1.UpdateRoutineRequest{
+		Routine: &apiv1.Routine{Id: created.Msg.GetId(), Name: "Taken over"},
+	}))
+	s.Require().Equal(connect.CodeFailedPrecondition, connect.CodeOf(err))
+
+	kept, err := s.handler.GetRoutine(ownerCtx, connect.NewRequest(&apiv1.GetRoutineRequest{Id: created.Msg.GetId()}))
+	s.Require().NoError(err)
+	s.Require().Equal("Private", kept.Msg.GetRoutine().GetName())
+	s.Require().Equal([]string{exercise.ID.String()}, routineExerciseIDs(kept.Msg.GetRoutine()))
+}
+
+// The stranger adds an exercise of their own, so only the routine's owner check
+// stands between them and the owner's routine.
+func (s *routineSuite) TestAddExerciseRefusesAnotherAthletesRoutine() {
+	ownerCtx, owner := s.athlete()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(owner.ID))
+	created, err := s.handler.CreateRoutine(ownerCtx, connect.NewRequest(&apiv1.CreateRoutineRequest{
+		Name:        "Private",
+		ExerciseIds: []string{exercise.ID.String()},
+	}))
+	s.Require().NoError(err)
+
+	strangerCtx, _ := s.stranger()
+	theirs := s.factory.NewExercise(factory.ExerciseUserID(xcontext.MustExtractUserID(strangerCtx)))
+	_, err = s.handler.AddExercise(strangerCtx, connect.NewRequest(&apiv1.AddExerciseRequest{
+		RoutineId:  created.Msg.GetId(),
+		ExerciseId: theirs.ID.String(),
+	}))
+	s.Require().Equal(connect.CodeFailedPrecondition, connect.CodeOf(err))
+
+	kept, err := s.handler.GetRoutine(ownerCtx, connect.NewRequest(&apiv1.GetRoutineRequest{Id: created.Msg.GetId()}))
+	s.Require().NoError(err)
+	s.Require().Equal([]string{exercise.ID.String()}, routineExerciseIDs(kept.Msg.GetRoutine()))
+}
+
 // An exercise added to a routine joins its last group, which is where the flat
 // order puts it too. Taking one away is a save of the groups without it.
 func (s *routineSuite) TestAddExerciseChangesWhatTheRoutineHolds() {

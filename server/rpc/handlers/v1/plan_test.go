@@ -191,6 +191,20 @@ func (s *planSuite) TestDeletePlanRemovesItAndIsNotFoundTwice() {
 	s.Require().Equal(connect.CodeNotFound, connect.CodeOf(err))
 }
 
+func (s *planSuite) TestDeletePlanIsNotFoundForAnotherAthletesPlan() {
+	ownerCtx, owner := s.athlete()
+	routine := s.factory.NewRoutine(factory.RoutineUserID(owner.ID))
+	plan := s.createPlan(ownerCtx, "Private", routine.ID.String())
+
+	strangerCtx, _ := s.athlete()
+	_, err := s.handler.DeletePlan(strangerCtx, connect.NewRequest(&apiv1.DeletePlanRequest{Id: plan.GetId()}))
+	s.Require().Equal(connect.CodeNotFound, connect.CodeOf(err))
+
+	kept, err := s.handler.GetPlan(ownerCtx, connect.NewRequest(&apiv1.GetPlanRequest{Id: plan.GetId()}))
+	s.Require().NoError(err)
+	s.Require().Equal("Private", kept.Msg.GetPlan().GetName())
+}
+
 // Deleting a routine is the one way a rotation changes without the athlete
 // editing it, so the plan must land where editing it would have left it.
 func (s *planSuite) TestDeleteRoutineKeepsThePlanOnTheRoutineItWasTraining() {
