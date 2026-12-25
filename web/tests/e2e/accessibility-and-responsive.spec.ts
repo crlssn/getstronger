@@ -171,6 +171,33 @@ test('removes a tag from a chip that clears the tap-target floor @responsive', a
   await expect(page.getByRole('button', { name: 'Remove Pull' })).toBeVisible()
 })
 
+// A pushed screen's title is the one place it names what it shows, and it used
+// to stop at about eighteen characters with an ellipsis on a phone.
+test('shows a long exercise name in full on its own screen @mutation @responsive', async ({
+  page,
+}) => {
+  await logIn(page)
+  await page.setViewportSize({ height: 844, width: 390 })
+  // Fixed rather than uniqueName's: its long digit run would take a line itself.
+  const name = 'Barbell incline bench press with a pause'
+
+  await page.goto('/exercises/create')
+  await page.locator('form input[type="text"]').first().fill(name)
+  await page.getByRole('button', { name: 'Create exercise' }).click()
+  await expect(page).toHaveURL(/\/exercises$/)
+  await page.getByLabel('Search exercises').fill(name)
+  await page.getByRole('link').filter({ hasText: name }).first().click()
+
+  const title = page.getByRole('heading', { level: 1, name })
+  await expect(title).toBeVisible()
+  const overflow = await title.evaluate((heading) => ({
+    x: heading.scrollWidth - heading.clientWidth,
+    y: heading.scrollHeight - heading.clientHeight,
+  }))
+  expect(overflow, 'the title is cut off').toEqual({ x: 0, y: 0 })
+  expect((await boxOf(title)).height, 'the title kept to one line').toBeGreaterThan(44)
+})
+
 test('renders the not-found state accessibly', async ({ page }) => {
   await page.goto('/this-route-does-not-exist')
   await expect(page.getByRole('heading', { name: /not found/i })).toBeVisible()

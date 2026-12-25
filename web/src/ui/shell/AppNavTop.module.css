@@ -9,11 +9,13 @@
 }
 
 .titleRow {
-  @apply flex min-h-11 items-center justify-between gap-3;
+  @apply flex min-h-11 items-start justify-between gap-3;
 }
 
+/* The title is often the only place the screen names its subject, so it wraps.
+   The padding centres one line on the 44px action as items-center did. */
 .titleRow > h1 {
-  @apply min-w-0 truncate text-display font-extrabold text-text;
+  @apply line-clamp-3 min-w-0 py-1 text-display font-extrabold break-words text-text;
 }
 
 .pageAction {
