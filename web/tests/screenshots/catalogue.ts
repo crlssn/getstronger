@@ -16,6 +16,8 @@ export type Ids = {
   recordedWorkoutId?: string
   routineId?: string
   runExerciseId?: string
+  /** A name too long for one line of the title, which wraps rather than cuts. */
+  longNameExerciseId?: string
   userId?: string
   workoutId?: string
   /** The recorded interval session, read as one numbered sequence. */
@@ -249,6 +251,11 @@ export const authenticatedPages: PageEntry[] = [
     route: ({ runExerciseId }) => runExerciseId && `/exercises/${runExerciseId}`,
   },
   {
+    component: 'src/ui/exercises/ViewExercise.tsx',
+    name: 'view-long-name-exercise',
+    route: ({ longNameExerciseId }) => longNameExerciseId && `/exercises/${longNameExerciseId}`,
+  },
+  {
     component: 'src/ui/exercises/UpdateExercise.tsx',
     name: 'edit-exercise',
     route: ({ exerciseId }) => exerciseId && `/exercises/${exerciseId}/edit`,
@@ -359,6 +366,7 @@ export const resolveIds = async (
   const [routineId] = await idsOn('/routines', 'routines')
   const [exerciseId] = await idsOn('/exercises', 'exercises')
   const runExerciseId = await idOfLink('exercises', 'Run')
+  const longNameExerciseId = await idOfLink('exercises', 'Dumbbell walking lunge')
   const [planId] = await idsOn('/plans', 'plans')
   const followees = userId ? await idsOn(`/users/${userId}/follows`, 'users') : []
 
@@ -366,6 +374,7 @@ export const resolveIds = async (
     exerciseId,
     followeeId: followees.find((id) => id !== userId),
     intervalWorkoutId,
+    longNameExerciseId,
     planId,
     recordedWorkoutId,
     routineId,

@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -45,6 +48,16 @@ describe('AppNavTop', () => {
     await act(async () => {
       await i18n.changeLanguage('en')
     })
+  })
+
+  // The title is often the only place a screen names what it shows, and jsdom
+  // lays nothing out, so the rule itself is what is checked.
+  test('wraps a long title instead of cutting it with an ellipsis', () => {
+    const css = readFileSync(join(import.meta.dirname, 'AppNavTop.module.css'), 'utf8')
+    const title = /\.titleRow > h1 \{([^}]*)\}/.exec(css)?.[1] ?? ''
+
+    expect(title).not.toMatch(/\btruncate\b/)
+    expect(title).toMatch(/\bbreak-words\b/)
   })
 
   // Back says where it goes, rather than only that it goes back.
