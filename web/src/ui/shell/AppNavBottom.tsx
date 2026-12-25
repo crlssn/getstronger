@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router-dom'
 
+import { tabRootFor } from '@/router/tabs'
 import { useNotificationStore } from '@/stores/notifications'
 import { cn } from '@/ui/cn'
 import { useKeyboardOpen } from '@/utils/useKeyboardOpen'
@@ -101,10 +102,8 @@ export const AppNavBottom = () => {
       icon: UserIcon,
       iconActive: UserIconSolid,
       name: t('nav.me'),
-      active:
-        pathname.startsWith('/profile') ||
-        pathname.startsWith('/notifications') ||
-        pathname.startsWith('/progress'),
+      // The back button's map, so a screen pushed from Me lights Me.
+      active: tabRootFor(pathname) === '/profile',
       badge: unreadCount,
       timer: '',
     },

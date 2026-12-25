@@ -69,6 +69,7 @@ describe('AppNavBottom', () => {
     ['/workouts/1', 'Workout'],
     ['/notifications', 'Me'],
     ['/progress', 'Me'],
+    ['/settings/units', 'Me'],
     ['/exercises/1/edit', 'Exercises'],
   ])('keeps the owning tab lit on %s', (route, name) => {
     renderWithProviders(<AppNavBottom />, { route })
@@ -101,9 +102,9 @@ describe('AppNavBottom', () => {
       expect(tab(/Me/).textContent).toBe('99+Me')
     })
 
-    test('goes away while the tab is the current page', () => {
+    test.each(['/profile', '/settings/units'])('goes away while Me is lit, on %s', (route) => {
       useNotificationStore.setState({ unreadCount: 3 })
-      renderWithProviders(<AppNavBottom />, { route: '/profile' })
+      renderWithProviders(<AppNavBottom />, { route })
 
       expect(tab('Me').textContent).toBe('Me')
     })
