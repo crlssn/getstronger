@@ -105,3 +105,7 @@ func PasswordResetResendAllowed(validUntil, now time.Time) bool {
 
 	return now.Sub(validUntil.Add(-PasswordResetTokenTTL)) >= PasswordResetCooldown
 }
+
+// UnverifiedSignupLifetime is how long a signup nobody verifies holds its
+// username: past it, the next athlete to ask for the name may have it.
+const UnverifiedSignupLifetime = 24 * time.Hour

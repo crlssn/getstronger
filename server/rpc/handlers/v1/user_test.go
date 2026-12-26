@@ -69,6 +69,12 @@ func (s *userSuite) SetupSuite() {
 	})
 }
 
+// verifiedUser is an athlete who finished signing up: only they are public.
+func (s *userSuite) verifiedUser(opts ...factory.UserOpt) *models.User {
+	auth := s.factory.NewAuth(factory.AuthEmailVerified())
+	return s.factory.NewUser(append([]factory.UserOpt{factory.UserAuthID(auth.ID)}, opts...)...)
+}
+
 func (s *userSuite) TestUpdateUserName() {
 	s.Run("ok_name_updated_and_trimmed", func() {
 		user := s.factory.NewUser()
@@ -131,6 +137,44 @@ func (s *userSuite) TestUpdateUserUsername() {
 		s.Require().Error(err)
 		expected := rpc.Error(connect.CodeAlreadyExists, v1.Error_ERROR_USERNAME_TAKEN)
 		s.Require().Equal(expected.Error(), err.Error())
+	})
+
+	s.Run("ok_username_an_abandoned_signup_held", func() {
+		stale := time.Now().Add(-account.UnverifiedSignupLifetime - time.Minute)
+		s.factory.NewUser(
+			factory.UserAuthID(s.factory.NewAuth(factory.AuthCreatedAt(stale)).ID),
+			factory.UserUsername("squatted.handle"),
+		)
+		user := s.factory.NewUser()
+		ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+		ctx = xcontext.WithUserID(ctx, user.ID)
+
+		res, err := s.handler.UpdateUserUsername(ctx, &connect.Request[v1.UpdateUserUsernameRequest]{
+			Msg: &v1.UpdateUserUsernameRequest{Username: "squatted.handle"},
+		})
+		s.Require().NoError(err)
+		s.Require().Equal("squatted.handle", res.Msg.GetUser().GetUsername())
+	})
+
+	s.Run("err_abandoned_username_cannot_be_released", func() {
+		stale := time.Now().Add(-account.UnverifiedSignupLifetime - time.Minute)
+		held := s.factory.NewUser(
+			factory.UserAuthID(s.factory.NewAuth(factory.AuthCreatedAt(stale)).ID),
+			factory.UserUsername("stuck.handle"),
+		)
+		user := s.factory.NewUser()
+		ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+		ctx = xcontext.WithUserID(ctx, user.ID)
+		s.Require().NoError(refuseAuthDelete(ctx, s.container.DB, held.AuthID))
+
+		_, err := s.handler.UpdateUserUsername(ctx, &connect.Request[v1.UpdateUserUsernameRequest]{
+			Msg: &v1.UpdateUserUsernameRequest{Username: "stuck.handle"},
+		})
+		s.Require().Equal(connect.CodeInternal, connect.CodeOf(err))
+
+		unchanged, err := s.repo.GetUser(ctx, repo.GetUserWithID(user.ID))
+		s.Require().NoError(err)
+		s.Require().Equal(user.Username, unchanged.Username)
 	})
 
 	// A reserved name answers exactly as a held one does, so that the endpoint
@@ -303,7 +347,7 @@ func (s *userSuite) TestGetUser_EmailAddressVisibility() {
 	})
 
 	s.Run("ok_another_profile_withholds_the_email_address", func() {
-		auth := s.factory.NewAuth()
+		auth := s.factory.NewAuth(factory.AuthEmailVerified())
 		user := s.factory.NewUser(factory.UserAuthID(auth.ID))
 		viewer := s.factory.NewUser()
 		ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
@@ -416,9 +460,9 @@ func (s *userSuite) TestUpdateUserDistanceUnit() {
 // list procedures read from opposite ends.
 func (s *userSuite) followGraph() (context.Context, *models.User, *models.User, *models.User) {
 	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
-	follower := s.factory.NewUser()
-	user := s.factory.NewUser()
-	followee := s.factory.NewUser()
+	follower := s.verifiedUser()
+	user := s.verifiedUser()
+	followee := s.verifiedUser()
 
 	s.Require().NoError(s.repo.Follow(ctx, repo.FollowParams{
 		FollowerID: follower.ID,
@@ -464,7 +508,7 @@ func (s *userSuite) searchable(count int) (string, map[string]bool) {
 	query := strings.ReplaceAll(uuid.Must(uuid.NewV4()).String(), "-", "")
 	ids := make(map[string]bool, count)
 	for range count {
-		user := s.factory.NewUser(factory.UserName(query + " lifter"))
+		user := s.verifiedUser(factory.UserName(query + " lifter"))
 		ids[user.ID.String()] = true
 	}
 
@@ -514,7 +558,7 @@ func (s *userSuite) TestSearchUsersPagesInRankOrder() {
 
 	ranked := make([]string, 0, 3)
 	for _, suffix := range []string{"", " a", " a much longer trailing name"} {
-		ranked = append(ranked, s.factory.NewUser(factory.UserName(query+suffix)).ID.String())
+		ranked = append(ranked, s.verifiedUser(factory.UserName(query+suffix)).ID.String())
 	}
 
 	got := make([]string, 0, len(ranked))
@@ -754,6 +798,31 @@ func (s *userSuite) TestGetUserReportsWhetherTheViewerFollows() {
 		&connect.Request[v1.GetUserRequest]{Msg: &v1.GetUserRequest{Id: user.ID.String()}})
 	s.Require().NoError(err)
 	s.Require().False(res.Msg.GetUser().GetFollowed())
+}
+
+// An account nobody verified may be someone squatting a name with an address
+// they do not own, so search does not offer it.
+func (s *userSuite) TestSearchUsersSkipsUnverifiedAccounts() {
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	query := strings.ReplaceAll(uuid.Must(uuid.NewV4()).String(), "-", "")
+	verified := s.verifiedUser(factory.UserName(query + " verified"))
+	s.factory.NewUser(factory.UserName(query + " unverified"))
+
+	res := s.searchUsers(ctx, query, 10, nil)
+	s.Require().Len(res.GetUsers(), 1)
+	s.Require().Equal(verified.ID.String(), res.GetUsers()[0].GetId())
+}
+
+func (s *userSuite) TestGetUserHidesAnUnverifiedAccount() {
+	unverified := s.factory.NewUser()
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	ctx = xcontext.WithUserID(ctx, s.factory.NewUser().ID)
+
+	res, err := s.handler.GetUser(ctx, &connect.Request[v1.GetUserRequest]{
+		Msg: &v1.GetUserRequest{Id: unverified.ID.String()},
+	})
+	s.Require().Nil(res)
+	s.Require().Equal(connect.CodeNotFound, connect.CodeOf(err))
 }
 
 func (s *userSuite) TestGetUserNotFound() {

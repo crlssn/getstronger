@@ -108,6 +108,13 @@ func (h *authHandler) createAccount(ctx context.Context, msg *apiv1.SignupReques
 			return fmt.Errorf("create auth: %w", err)
 		}
 
+		// A name an abandoned signup held is free to take; a recent one may yet
+		// be verified, so it keeps the name until its lifetime runs out.
+		cutoff := time.Now().Add(-account.UnverifiedSignupLifetime)
+		if err = tx.ReleaseAbandonedUsername(ctx, msg.GetUsername(), cutoff); err != nil {
+			return fmt.Errorf("release abandoned username: %w", err)
+		}
+
 		user, err := tx.CreateUser(ctx, repo.CreateUserParams{
 			AuthID:   auth.ID,
 			Name:     strings.TrimSpace(msg.GetName()),

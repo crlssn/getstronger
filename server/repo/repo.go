@@ -389,6 +389,37 @@ func (r *Repo) UpdateUser(ctx context.Context, userID uuid.UUID, opts ...UpdateU
 	return nil
 }
 
+// ReleaseAbandonedUsername deletes the account holding username if nobody ever
+// verified it and it signed up before cutoff, which frees the name. An account
+// that cannot log in has nothing else to lose, so the cascade is all it takes.
+func (r *Repo) ReleaseAbandonedUsername(ctx context.Context, username string, cutoff time.Time) error {
+	holder := psql.Select(
+		sm.Columns(models.Users.Columns.AuthID),
+		sm.From(models.Users.NameAsExpr()),
+		sm.Where(psql.Raw("lower(username) = ?", account.NormalizeUsername(username))),
+	)
+
+	if _, err := models.Auths.Delete(
+		dm.Where(models.Auths.Columns.ID.In(holder)),
+		models.DeleteWhere.Auths.EmailVerified.EQ(false),
+		models.DeleteWhere.Auths.CreatedAt.LT(cutoff),
+	).Exec(ctx, r.bobExec()); err != nil {
+		return fmt.Errorf("abandoned signup delete: %w", err)
+	}
+
+	return nil
+}
+
+// verifiedAuthIDs selects the accounts whose holder proved their address: the
+// only ones the rest of the app may be shown.
+func verifiedAuthIDs() bob.Expression {
+	return psql.Select(
+		sm.Columns(models.Auths.Columns.ID),
+		sm.From(models.Auths.NameAsExpr()),
+		sm.Where(models.Auths.Columns.EmailVerified.EQ(psql.Arg(true))),
+	)
+}
+
 // DeleteUser erases an account and everything it owns.
 //
 // The owned rows go with the auth row through ON DELETE CASCADE, so the only
@@ -1498,6 +1529,13 @@ func GetUserWithID(id uuid.UUID) GetUserOpt {
 	}
 }
 
+// GetUserVerified finds the user only if they verified their address.
+func GetUserVerified() GetUserOpt {
+	return func() bob.Mod[*dialect.SelectQuery] {
+		return sm.Where(models.Users.Columns.AuthID.In(verifiedAuthIDs()))
+	}
+}
+
 func GetUserLoadAuth() GetUserOpt {
 	return func() bob.Mod[*dialect.SelectQuery] {
 		return models.Preload.User.Auth()
@@ -1524,6 +1562,15 @@ func ListUsersWithIDs(ids []uuid.UUID) ListUsersOpt {
 	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
 		return []bob.Mod[*dialect.SelectQuery]{
 			models.SelectWhere.Users.ID.In(ids...),
+		}, nil
+	}
+}
+
+// ListUsersVerified keeps to the users who verified their address.
+func ListUsersVerified() ListUsersOpt {
+	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
+		return []bob.Mod[*dialect.SelectQuery]{
+			sm.Where(models.Users.Columns.AuthID.In(verifiedAuthIDs())),
 		}, nil
 	}
 }

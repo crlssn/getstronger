@@ -50,6 +50,14 @@ func TestSeedPersonas(t *testing.T) {
 	require.NotNil(t, active)
 	require.NotNil(t, newlySignedUp)
 
+	// Search and profiles show verified accounts only, so a seeded persona
+	// left unverified would vanish from the app it is there to populate.
+	unverified, err := models.Auths.Query(
+		models.SelectWhere.Auths.EmailVerified.EQ(false),
+	).Count(ctx, bob.NewDB(c.DB))
+	require.NoError(t, err)
+	require.Zero(t, unverified)
+
 	activeAuth, err := models.Auths.Query(
 		models.SelectWhere.Auths.Email.EQ(config.active.Email),
 	).One(ctx, bob.NewDB(c.DB))
