@@ -313,6 +313,12 @@ test.describe('a session with no set length', () => {
       const body = route.request().postDataJSON() as {
         pagination?: { pageLimit?: number; pageToken?: string }
       }
+      // The library kept on the device is fetched behind the screens, a hundred
+      // at a time. It must not take the refusal meant for the sheet.
+      if (body.pagination?.pageLimit === 100) {
+        await route.continue()
+        return
+      }
       if (body.pagination?.pageToken && !refused) {
         refused = true
         await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })

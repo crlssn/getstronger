@@ -10,6 +10,9 @@ vi.mock('@/http/offlineCache', async (importOriginal) => ({
   clearOfflineCache: vi.fn(),
 }))
 
+vi.mock('@/http/deviceLibrary', () => ({ startDeviceLibrary: vi.fn() }))
+
+import { startDeviceLibrary } from '@/http/deviceLibrary'
 import { clearOfflineCache } from '@/http/offlineCache'
 import { useAuthStore } from '@/stores/auth'
 import { useBottomChrome } from '@/stores/bottomChrome'
@@ -116,6 +119,17 @@ describe('AppOfflineBanner', () => {
     act(() => useAuthStore.getState().logout())
 
     expect(clearCache).not.toHaveBeenCalled()
+  })
+
+  test('keeps the training library on the device while it is up', () => {
+    const stop = vi.fn()
+    vi.mocked(startDeviceLibrary).mockReturnValue(stop)
+
+    const { unmount } = renderWithProviders(<AppOfflineBanner />)
+    expect(stop).not.toHaveBeenCalled()
+
+    unmount()
+    expect(stop).toHaveBeenCalledOnce()
   })
 
   test('stops following connectivity once it is gone', () => {

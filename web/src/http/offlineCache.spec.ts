@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { create } from '@bufbuild/protobuf'
-import { Code, ConnectError } from '@connectrpc/connect'
+import { Code, ConnectError, createContextValues } from '@connectrpc/connect'
 
 import { ExerciseService } from '@/proto/api/v1/exercise_service_pb'
 import { WorkoutService } from '@/proto/api/v1/workout_service_pb'
@@ -18,7 +18,25 @@ import {
 } from '@/proto/api/v1/workout_service_pb'
 import { useAuthStore } from '@/stores/auth'
 import { useConnectionStore } from '@/stores/connection'
-import { clearOfflineCache, isConnectivityError, offlineCache } from './offlineCache'
+import {
+  GetPlanRequestSchema,
+  ListPlansRequestSchema,
+  ListPlansResponseSchema,
+  ListRoutinesRequestSchema,
+  RoutineSchema,
+  RoutineService,
+} from '@/proto/api/v1/routine_service_pb'
+import { ExerciseSchema, type Exercise } from '@/proto/api/v1/shared_pb'
+import {
+  clearOfflineCache,
+  isConnectivityError,
+  networkOnly,
+  offlineCache,
+  onLibraryChange,
+  saveExerciseLibrary,
+  saveRoutineLibrary,
+} from './offlineCache'
+import { readResponse } from './responseCache'
 
 const networkError = () => ConnectError.from(new TypeError('Failed to fetch'))
 
@@ -28,6 +46,7 @@ const listRequest = (pageToken = new Uint8Array(0)) => ({
   method: ExerciseService.method.listExercises,
   message: create(ListExercisesRequestSchema, { pagination: { pageLimit: 25, pageToken } }),
   header: new Headers(),
+  contextValues: createContextValues(),
   url: 'https://api.test/list',
 })
 
@@ -92,6 +111,8 @@ describe('offlineCache', () => {
     'preserves the network error when the cached response is damaged: %s',
     async (cached) => {
       await run(listRequest(), vi.fn().mockResolvedValue(listResponse('Bench Press')))
+      // The write is not waited for; a read takes its turn behind it.
+      await readResponse('')
       for (const key of storage.keys()) storage.set(key, cached)
       const error = networkError()
 
@@ -203,6 +224,170 @@ describe('offlineCache', () => {
     await run(listRequest(), next)
 
     expect(useConnectionStore.getState().online).toBe(true)
+  })
+})
+
+describe('the library on the device', () => {
+  const exercise = (id: string, name: string) => create(ExerciseSchema, { id, name })
+  const library = [
+    exercise('e1', 'Bench Press'),
+    exercise('e2', 'Squat'),
+    exercise('e3', 'Front squat'),
+  ]
+  const offline = () => vi.fn().mockRejectedValue(networkError())
+
+  const listNames = async (
+    request: { name?: string; exerciseIds?: string[]; pageToken?: Uint8Array } = {},
+  ) => {
+    const { name = '', exerciseIds = [], pageToken = new Uint8Array(0) } = request
+    const answer = (await run(
+      {
+        ...listRequest(),
+        message: create(ListExercisesRequestSchema, {
+          name,
+          exerciseIds,
+          pagination: { pageLimit: 25, pageToken },
+        }),
+      },
+      offline(),
+    )) as { message: { exercises: Exercise[]; pagination?: { nextPageToken: Uint8Array } } }
+    expect(answer.message.pagination?.nextPageToken ?? []).toHaveLength(0)
+    return answer.message.exercises.map((entry) => entry.name)
+  }
+
+  beforeEach(() => {
+    storage.clear()
+    useAuthStore.setState({ userId: 'user-1', accessToken: 'token' })
+    useConnectionStore.setState({ online: true, reconnectCallbacks: [] })
+  })
+
+  test('answers any page of the exercise list with all of it', async () => {
+    await saveExerciseLibrary('user-1', library)
+
+    expect(await listNames()).toEqual(['Bench Press', 'Squat', 'Front squat'])
+    expect(await listNames({ pageToken: new Uint8Array([1]) })).toHaveLength(3)
+    expect(useConnectionStore.getState().online).toBe(false)
+  })
+
+  test('searches the exercises on the device', async () => {
+    await saveExerciseLibrary('user-1', library)
+
+    expect(await listNames({ name: 'SQUAT' })).toEqual(['Squat', 'Front squat'])
+    expect(await listNames({ name: 'deadlift' })).toEqual([])
+    expect(await listNames({ exerciseIds: ['e1'] })).toEqual(['Bench Press'])
+  })
+
+  test('searches the routines on the device', async () => {
+    await saveRoutineLibrary('user-1', [
+      create(RoutineSchema, { id: 'r1', name: 'Push day' }),
+      create(RoutineSchema, { id: 'r2', name: 'Pull day' }),
+    ])
+
+    const answer = (await run(
+      {
+        ...listRequest(),
+        service: RoutineService,
+        method: RoutineService.method.listRoutines,
+        message: create(ListRoutinesRequestSchema, { name: 'pull', pagination: { pageLimit: 25 } }),
+      },
+      offline(),
+    )) as { message: { routines: { name: string }[] } }
+
+    expect(answer.message.routines.map((routine) => routine.name)).toEqual(['Pull day'])
+  })
+
+  test('opens an exercise never opened before, and not one it does not hold', async () => {
+    await saveExerciseLibrary('user-1', library)
+    const get = (id: string) => ({
+      ...listRequest(),
+      method: ExerciseService.method.getExercise,
+      message: create(GetExerciseRequestSchema, { id }),
+    })
+
+    const found = (await run(get('e2'), offline())) as { message: { exercise: Exercise } }
+
+    expect(found.message.exercise.name).toBe('Squat')
+    await expect(run(get('gone'), offline())).rejects.toThrow(ConnectError)
+  })
+
+  test('opens a plan out of the list of plans', async () => {
+    const plans = {
+      ...listRequest(),
+      service: RoutineService,
+      method: RoutineService.method.listPlans,
+      message: create(ListPlansRequestSchema, {}),
+    }
+    await run(
+      plans,
+      vi.fn().mockResolvedValue({
+        ...listResponse(''),
+        message: create(ListPlansResponseSchema, { plans: [{ id: 'p1', name: 'Strength' }] }),
+      }),
+    )
+
+    const found = (await run(
+      {
+        ...plans,
+        method: RoutineService.method.getPlan,
+        message: create(GetPlanRequestSchema, { id: 'p1' }),
+      },
+      offline(),
+    )) as { message: { plan: { name: string } } }
+
+    expect(found.message.plan.name).toBe('Strength')
+  })
+
+  test('belongs to the account it was fetched for', async () => {
+    await saveExerciseLibrary('user-1', library)
+    useAuthStore.setState({ userId: 'user-2' })
+
+    await expect(listNames()).rejects.toThrow(ConnectError)
+  })
+
+  test('is not written once the account has signed out', async () => {
+    const saving = saveExerciseLibrary('user-1', library)
+    useAuthStore.setState({ userId: '' })
+    await saving
+
+    expect([...storage.keys()].filter((key) => key.startsWith('offlineCache:'))).toEqual([])
+  })
+
+  test('never stands in for a request that asks for the network', async () => {
+    await saveExerciseLibrary('user-1', library)
+    const request = {
+      ...listRequest(),
+      contextValues: createContextValues().set(networkOnly, true),
+    }
+
+    await expect(run(request, offline())).rejects.toThrow(ConnectError)
+  })
+
+  test('reports a change to the library, and no other call', async () => {
+    const changed = vi.fn()
+    const stop = onLibraryChange(changed)
+    const answered = vi.fn().mockResolvedValue({ stream: false })
+    const createExercise = {
+      ...listRequest(),
+      method: ExerciseService.method.createExercise,
+    }
+
+    await run(
+      { ...createExercise, method: ExerciseService.method.listExercises },
+      vi.fn().mockResolvedValue(listResponse('')),
+    )
+    await run(
+      { ...createExercise, service: WorkoutService, method: WorkoutService.method.createWorkout },
+      answered,
+    )
+    await expect(run(createExercise, offline())).rejects.toThrow(ConnectError)
+    expect(changed).not.toHaveBeenCalled()
+
+    await run(createExercise, answered)
+    expect(changed).toHaveBeenCalledOnce()
+
+    stop()
+    await run(createExercise, answered)
+    expect(changed).toHaveBeenCalledOnce()
   })
 })
 
