@@ -3,8 +3,18 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('@/http/requests', () => ({ getDashboard: vi.fn() }))
+vi.mock('@/http/clients', () => ({ exerciseClient: {}, routineClient: {}, workoutClient: {} }))
 
 import { getDashboard } from '@/http/requests'
+import { create } from '@bufbuild/protobuf'
+import { GetDashboardResponseSchema, RoutineSchema } from '@/proto/api/v1/routine_service_pb'
+import { useConnectionStore } from '@/stores/connection'
+import { useMutationQueueStore } from '@/stores/mutationQueue'
+import {
+  queueRoutineCreate,
+  queueRoutineDelete,
+  queueRoutineUpdate,
+} from '@/stores/pendingRoutines'
 import { selectActivePlan, selectNextRoutine, useDashboardStore } from './dashboard'
 
 const getDashboardMock = vi.mocked(getDashboard)
@@ -18,6 +28,7 @@ describe('dashboard store', () => {
     localStorage.clear()
     useDashboardStore.setState({
       preferredRoutineId: '',
+      answeredRoutineId: undefined,
       dashboard: undefined,
       loading: false,
       failed: false,
@@ -150,12 +161,91 @@ describe('dashboard store', () => {
   })
 
   // The response is server state; only the choice of routine is worth keeping.
-  test('persists the chosen routine and nothing else', async () => {
+  test('persists the chosen routine and the one last asked with, and nothing else', async () => {
     getDashboardMock.mockResolvedValue(response({ nextRoutine: { id: 'r1', name: 'Push' } }))
 
     await store().load()
 
     const persisted = JSON.parse(localStorage.getItem('dashboard') ?? '{}')
-    expect(persisted.state).toEqual({ preferredRoutineId: 'r1' })
+    expect(persisted.state).toEqual({ preferredRoutineId: 'r1', answeredRoutineId: '' })
+  })
+
+  describe('with routine changes waiting to sync', () => {
+    const routine = (id: string, name: string) =>
+      create(RoutineSchema, { id, name, exercises: [{ id: 'bench', name: 'Bench press' }] })
+    const names = () => store().dashboard?.routines.map(({ name }) => name)
+
+    beforeEach(() => {
+      useMutationQueueStore.setState({ pending: [] })
+      useConnectionStore.setState({ online: true })
+      getDashboardMock.mockResolvedValue(
+        create(GetDashboardResponseSchema, {
+          nextRoutine: routine('push', 'Push'),
+          routines: [routine('push', 'Push'), routine('pull', 'Pull')],
+        }),
+      )
+    })
+
+    test('shows them, and puts a pending pick up next', async () => {
+      queueRoutineCreate(routine('legs', 'Legs'))
+      queueRoutineUpdate(routine('push', 'Push harder'))
+      queueRoutineDelete('pull')
+
+      await store().selectRoutine('legs')
+
+      expect(names()).toEqual(['Legs', 'Push harder'])
+      expect(selectNextRoutine(store())?.name).toBe('Legs')
+      // The server offered another, having never heard of this one.
+      expect(store().preferredRoutineId).toBe('legs')
+    })
+
+    test('moves on from a routine deleted while it was up next', async () => {
+      queueRoutineDelete('push')
+
+      await store().load()
+
+      expect(selectNextRoutine(store())?.name).toBe('Pull')
+    })
+
+    test('keeps the plan on its routine, and starts it again when that one goes', async () => {
+      const plan = {
+        id: 'plan',
+        name: 'Block',
+        currentPosition: 1,
+        active: true,
+        routines: [routine('push', 'Push'), routine('pull', 'Pull'), routine('legs', 'Legs')],
+      }
+      getDashboardMock.mockResolvedValue(create(GetDashboardResponseSchema, { activePlan: plan }))
+
+      queueRoutineDelete('push')
+      await store().load()
+      expect(selectNextRoutine(store())?.name).toBe('Pull')
+      expect(selectActivePlan(store())?.currentPosition).toBe(0)
+
+      queueRoutineDelete('pull')
+      await store().load()
+      expect(selectNextRoutine(store())?.name).toBe('Legs')
+
+      queueRoutineDelete('legs')
+      await store().load()
+      expect(selectActivePlan(store())).toBeUndefined()
+      expect(selectNextRoutine(store())).toBeUndefined()
+    })
+
+    // The cache holds a dashboard per preference asked with, so a pick made
+    // offline has none of its own.
+    test('falls back to the last dashboard answered when the new pick has none', async () => {
+      await store().load()
+      useConnectionStore.setState({ online: false })
+      const answer = getDashboardMock.getMockImplementation()
+      getDashboardMock.mockImplementation((id) =>
+        id === '' ? (answer?.(id) ?? Promise.resolve()) : Promise.resolve(),
+      )
+
+      await store().selectRoutine('pull')
+
+      expect(store().failed).toBe(false)
+      expect(selectNextRoutine(store())?.name).toBe('Pull')
+    })
   })
 })

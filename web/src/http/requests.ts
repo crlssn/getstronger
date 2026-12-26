@@ -1,10 +1,7 @@
 import { type FieldMask } from '@bufbuild/protobuf/wkt'
-import type { RoutineExercise, RoutineGroup } from '@/proto/api/v1/routine_service_pb'
 import type { DistanceUnit, Exercise, WeightUnit } from '@/proto/api/v1/shared_pb'
 
-import { RoutineGroupMode } from '@/proto/api/v1/shared_pb'
-import type { ExerciseTracking, DraftGroup } from '@/utils/routineGroups'
-import { roleMessages } from '@/utils/routineGroups'
+import type { DraftGroup } from '@/utils/routineGroups'
 
 import { create } from '@bufbuild/protobuf'
 import { Code, ConnectError } from '@connectrpc/connect'
@@ -61,13 +58,13 @@ import {
   type GetPlanResponse,
   GetRoutineRequestSchema,
   type GetRoutineResponse,
+  GetRoutineResponseSchema,
   ListPlansRequestSchema,
   type ListPlansResponse,
   ListRoutinesRequestSchema,
   type ListRoutinesResponse,
   PauseActivePlanRequestSchema,
   type PauseActivePlanResponse,
-  RoutineExerciseTracking,
   SetActivePlanRequestSchema,
   type SetActivePlanResponse,
   SkipPlanRoutineRequestSchema,
@@ -155,17 +152,32 @@ import {
 } from './clients'
 import { i18n } from '@/i18n'
 import { isConnectivityError } from '@/http/offlineCache'
+import { routineGroupMessages } from '@/http/routineMessages'
 import { logoutUnauthenticatedUser } from '@/http/unauthenticated'
 import { currentPath, goTo } from '@/router/navigation'
 import { useConnectionStore } from '@/stores/connection'
 import { useEmailVerificationStore } from '@/stores/emailVerification'
 import { useMutationQueueStore } from '@/stores/mutationQueue'
+import { queueHoldsBack, queuedRoutine } from '@/stores/pendingRoutines'
 
 const defaultPageLimit = 25
 
-// An exercise created offline is named by id before the server stores it, so a
-// write that can name one waits for the queue holding its create.
+// An exercise or a routine created offline is named by id before the server
+// stores it, so a write that can name one waits for the queue holding its create.
 const sendQueuedFirst = () => useMutationQueueStore.getState().flush()
+
+// A routine write the queue could not make way for would overtake the one it
+// builds on, so it fails as offline and the caller queues it behind that one.
+const sendRoutineWrite = async <T>(
+  write: { routineId: string; exerciseIds?: string[]; deletes?: boolean },
+  send: () => Promise<T>,
+): Promise<T | void> => {
+  await sendQueuedFirst()
+  if (!queueHoldsBack(write)) return tryCatch(send)
+
+  requestNotFound = false
+  recordOffline()
+}
 
 export const deleteWorkout = async (id: string): Promise<DeleteWorkoutResponse | void> => {
   const req = create(DeleteWorkoutRequestSchema, {
@@ -189,7 +201,7 @@ export const deleteRoutine = async (id: string): Promise<DeleteRoutineResponse |
     id: id,
   })
 
-  return tryCatch(() => routineClient.deleteRoutine(req))
+  return sendRoutineWrite({ routineId: id, deletes: true }, () => routineClient.deleteRoutine(req))
 }
 
 export const deletePlan = async (id: string): Promise<DeletePlanResponse | void> => {
@@ -310,6 +322,16 @@ export const listSets = async (
 }
 
 export const getRoutine = async (id: string): Promise<GetRoutineResponse | void> => {
+  // Until the queue has synced, what this device holds is newer than any answer.
+  const queued = queuedRoutine(id)
+  if (queued) return create(GetRoutineResponseSchema, { routine: queued })
+  if (queued === null) {
+    requestOffline = false
+    requestNotFound = true
+    requestErrorMessage = i18n.t('common.notFound')
+    return
+  }
+
   const req = create(GetRoutineRequestSchema, {
     id: id,
   })
@@ -378,53 +400,20 @@ export const listExerciseTags = async (): Promise<string[]> => {
   return [...tags.values()].sort((left, right) => left.localeCompare(right))
 }
 
-// How the block counts an occurrence's work, and so which of the three
-// prescriptions below it the server reads.
-const trackingMessages: Record<ExerciseTracking, RoutineExerciseTracking> = {
-  sets: RoutineExerciseTracking.SETS,
-  timed: RoutineExerciseTracking.TIMED,
-  distance: RoutineExerciseTracking.DISTANCE,
-}
-
-// The groups say how the exercises are worked through. A routine that is one
-// plain block sends none, which is what every routine sent before grouping.
-const routineGroupMessages = (groups: readonly DraftGroup[] | undefined): RoutineGroup[] =>
-  (groups ?? []).map(
-    (group) =>
-      ({
-        mode: group.mode === 'circuit' ? RoutineGroupMode.CIRCUIT : RoutineGroupMode.STRAIGHT,
-        restBetweenExercisesSeconds: group.restBetweenExercisesSeconds,
-        restBetweenRoundsSeconds: group.restBetweenRoundsSeconds,
-        rounds: group.rounds,
-        role: roleMessages[group.role],
-        skipLastOnFinalRound: group.skipLastOnFinalRound,
-        title: group.title,
-        exercises: group.entries.map(
-          (entry) =>
-            ({
-              exercise: { id: entry.exerciseId } as Exercise,
-              restSeconds: entry.restSeconds,
-              targetDurationSeconds: entry.targetDurationSeconds,
-              tracking: trackingMessages[entry.tracking],
-              sets: entry.sets,
-              targetDistanceMeters: entry.targetDistanceMeters,
-            }) as RoutineExercise,
-        ),
-      }) as RoutineGroup,
-  )
-
+// The caller mints the id, so the create can be queued under it when offline.
 export const createRoutine = async (
   name: string,
   exerciseIds: string[],
-  groups?: readonly DraftGroup[],
+  groups: readonly DraftGroup[] | undefined,
+  id: string,
 ): Promise<CreateRoutineResponse | void> => {
   const req = create(CreateRoutineRequestSchema, {
+    id,
     exerciseIds: exerciseIds,
     name: name,
     groups: routineGroupMessages(groups),
   })
-  await sendQueuedFirst()
-  return tryCatch(() => routineClient.createRoutine(req))
+  return sendRoutineWrite({ routineId: id, exerciseIds }, () => routineClient.createRoutine(req))
 }
 
 export const createPlan = async (
@@ -478,8 +467,7 @@ export const updateRoutine = async (
       groups: routineGroupMessages(groups),
     },
   })
-  await sendQueuedFirst()
-  return tryCatch(() => routineClient.updateRoutine(req))
+  return sendRoutineWrite({ routineId: id, exerciseIds }, () => routineClient.updateRoutine(req))
 }
 
 export const updateExercise = async (
@@ -675,8 +663,7 @@ export const updateExerciseOrder = async (
     exerciseIds: exerciseIds,
     routineId: routineId,
   })
-  await sendQueuedFirst()
-  return tryCatch(() => routineClient.updateExerciseOrder(req))
+  return sendRoutineWrite({ routineId, exerciseIds }, () => routineClient.updateExerciseOrder(req))
 }
 
 export const listNotifications = async (
@@ -814,6 +801,12 @@ const refusalMessageKeys: Partial<Record<Code, string>> = {
   [Code.NotFound]: 'common.notFound',
 }
 
+const recordOffline = () => {
+  requestOffline = true
+  requestErrorMessage = i18n.t('offline.requestFailed')
+  if (useConnectionStore.getState().online) useConnectionStore.getState().setOnline(false)
+}
+
 const tryCatch = async <T>(
   fn: () => Promise<T>,
   options: TryCatchOptions = {},
@@ -876,12 +869,6 @@ const tryCatch = async <T>(
     // The offline banner marks the moment connectivity went and carries the
     // state from there on; the recorded message lets whichever action failed
     // say so inline as well.
-    if (isConnectivityError(error)) {
-      requestOffline = true
-      requestErrorMessage = i18n.t('offline.requestFailed')
-      if (useConnectionStore.getState().online) {
-        useConnectionStore.getState().setOnline(false)
-      }
-    }
+    if (isConnectivityError(error)) recordOffline()
   }
 }

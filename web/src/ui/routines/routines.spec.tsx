@@ -380,6 +380,7 @@ describe('CreateRoutine', () => {
         'Upper body',
         ['bench', 'row'],
         [expect.objectContaining({ mode: 'straight' })],
+        expect.any(String),
       ),
     )
     expect(useToastStore.getState().toast).not.toBeNull()
@@ -490,6 +491,7 @@ describe('CreateRoutine', () => {
             restBetweenRoundsSeconds: 90,
           }),
         ],
+        expect.any(String),
       ),
     )
   })
@@ -522,6 +524,7 @@ describe('CreateRoutine', () => {
             restBetweenRoundsSeconds: 120,
           }),
         ],
+        expect.any(String),
       ),
     )
   })
@@ -545,6 +548,7 @@ describe('CreateRoutine', () => {
           expect.objectContaining({ entries: [expect.objectContaining({ exerciseId: 'bench' })] }),
           expect.objectContaining({ entries: [expect.objectContaining({ exerciseId: 'row' })] }),
         ],
+        expect.any(String),
       ),
     )
   })
@@ -567,6 +571,7 @@ describe('CreateRoutine', () => {
         'Full body',
         ['bench', 'bench'],
         expect.anything(),
+        expect.any(String),
       ),
     )
   })
@@ -604,6 +609,7 @@ describe('CreateRoutine', () => {
         'Full body',
         ['bench', 'row'],
         [expect.objectContaining({ mode: 'straight' })],
+        expect.any(String),
       ),
     )
   })
@@ -651,6 +657,7 @@ describe('CreateRoutine', () => {
             entries: [expect.objectContaining({ exerciseId: 'bench', restSeconds: 150 })],
           }),
         ],
+        expect.any(String),
       ),
     )
   })
@@ -677,6 +684,7 @@ describe('CreateRoutine', () => {
         'Heavy day',
         ['bench'],
         [expect.objectContaining({ entries: [expect.objectContaining({ sets: 4 })] })],
+        expect.any(String),
       ),
     )
   })
@@ -764,6 +772,7 @@ describe('CreateRoutine', () => {
               skipLastOnFinalRound: true,
             }),
           ],
+          expect.any(String),
         ),
       )
     })

@@ -52,7 +52,8 @@ const secondsPerMinute = 60
 
 interface Props {
   submitLabel: string
-  onSave: (name: string, exerciseIds: string[], groups: DraftGroup[]) => void
+  /** The exercises are the ones the ids name, for a save the server never hears. */
+  onSave: (name: string, exerciseIds: string[], groups: DraftGroup[], exercises: Exercise[]) => void
   saving?: boolean
   /** Why the last save failed, rendered inline beside the submit. */
   error?: string
@@ -151,7 +152,13 @@ export const RoutineForm = ({
 
   const submit = () => {
     const saved = saveableGroups(groups)
-    onSave(name.trim(), groupExerciseIds(saved), saved)
+    const ids = groupExerciseIds(saved)
+    onSave(
+      name.trim(),
+      ids,
+      saved,
+      ids.flatMap((id) => library[id] ?? []),
+    )
   }
 
   const minutes = Math.max(Math.round(plannedSeconds(groups) / secondsPerMinute), 1)

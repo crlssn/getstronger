@@ -557,6 +557,8 @@ export const en = {
     deleteConfirmTitle: 'Delete “{name}”?',
     deleteConfirmBody: 'This cannot be undone.',
     deleted: 'Routine deleted',
+    deletedOffline:
+      'Routine deleted on this device. The change will sync when you are back online.',
     deleteFailed: 'The routine could not be deleted. Try again.',
     form: {
       name: 'Routine name',
@@ -565,8 +567,10 @@ export const en = {
       needsExercise: 'Add one exercise',
       needsNameAndExercise: 'Add a name and one exercise',
       updated: 'Routine updated',
+      updatedOffline: 'Changes saved on this device. They will sync when you are back online.',
       create: 'Create routine',
       created: 'Routine created',
+      createdOffline: 'Routine saved on this device. It will sync when you are back online.',
       intervals: {
         warmup: 'Warm-up',
         repeat: 'Repeat',
@@ -1574,6 +1578,7 @@ export const sv = {
     deleteConfirmTitle: 'Ta bort ”{name}”?',
     deleteConfirmBody: 'Det här går inte att ångra.',
     deleted: 'Passet togs bort',
+    deletedOffline: 'Passet togs bort på den här enheten. Ändringen synkas när du är online igen.',
     deleteFailed: 'Passet kunde inte tas bort. Försök igen.',
     form: {
       name: 'Passets namn',
@@ -1582,8 +1587,10 @@ export const sv = {
       needsExercise: 'Lägg till en övning',
       needsNameAndExercise: 'Lägg till ett namn och en övning',
       updated: 'Passet har uppdaterats',
+      updatedOffline: 'Ändringarna sparades på den här enheten. De synkas när du är online igen.',
       create: 'Skapa pass',
       created: 'Passet har skapats',
+      createdOffline: 'Passet sparades på den här enheten. Det synkas när du är online igen.',
       intervals: {
         warmup: 'Uppvärmning',
         repeat: 'Upprepa',

@@ -17,6 +17,7 @@ import { useParams } from 'react-router-dom'
 
 import {
   consumeRequestError,
+  consumeRequestOffline,
   deleteRoutine,
   getPreviousWorkoutSets,
   getRoutine,
@@ -24,6 +25,7 @@ import {
 } from '@/http/requests'
 import { useConfirmationStore } from '@/stores/confirmation'
 import { useDashboardStore } from '@/stores/dashboard'
+import { queueExerciseOrder, queueRoutineDelete, reorderedRoutine } from '@/stores/pendingRoutines'
 import { usePreferencesStore } from '@/stores/preferences'
 import { usePageTitleStore } from '@/stores/pageTitle'
 import { useToastStore } from '@/stores/toasts'
@@ -86,6 +88,14 @@ export const ViewRoutine = () => {
   const grouped =
     groups.length > 1 || groups.some((group) => group.mode === RoutineGroupMode.CIRCUIT)
 
+  const saveOrder = async (reordered: Routine) => {
+    const response = await updateExerciseOrder(
+      reordered.id,
+      reordered.exercises.map((exercise) => exercise.id),
+    )
+    if (!response && consumeRequestOffline()) queueExerciseOrder(reordered)
+  }
+
   // SortableJS moves the rows itself; the state is reordered to match so React
   // renders the same order it is already looking at.
   const list = useSortable<HTMLOListElement>(
@@ -102,11 +112,9 @@ export const ViewRoutine = () => {
         const [moved] = exercises.splice(from, 1)
         if (moved) exercises.splice(to, 0, moved)
 
-        setRoutine({ ...routine, exercises })
-        void updateExerciseOrder(
-          routine.id,
-          exercises.map((exercise) => exercise.id),
-        )
+        const reordered = reorderedRoutine(routine, exercises)
+        setRoutine(reordered)
+        void saveOrder(reordered)
       },
     },
     Boolean(routine) && !grouped,
@@ -150,7 +158,15 @@ export const ViewRoutine = () => {
     setDeleteError(undefined)
     const response = await deleteRoutine(routine.id)
     if (!response) {
-      setDeleteError(consumeRequestError() ?? t('routine.deleteFailed'))
+      const message = consumeRequestError()
+      if (consumeRequestOffline()) {
+        queueRoutineDelete(routine.id)
+        useToastStore.getState().success(t('routine.deletedOffline'))
+        await leave('/routines')
+        return
+      }
+
+      setDeleteError(message ?? t('routine.deleteFailed'))
       return
     }
 

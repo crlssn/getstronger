@@ -1,4 +1,5 @@
 import {
+  create as createMessage,
   fromJson,
   toJson,
   type DescMethodUnary,
@@ -11,11 +12,20 @@ import { Code, ConnectError } from '@connectrpc/connect'
 
 import { migratedStorage } from '@/stores/persistence'
 
-import { exerciseClient, workoutClient } from '@/http/clients'
+import { exerciseClient, routineClient, workoutClient } from '@/http/clients'
 import { isConnectivityError } from '@/http/offlineCache'
 import { ExerciseService, type CreateExerciseRequest } from '@/proto/api/v1/exercise_service_pb'
+import {
+  type CreateRoutineRequest,
+  type DeleteRoutineRequest,
+  RoutineService,
+  type UpdateExerciseOrderRequest,
+  type UpdateRoutineRequest,
+  UpdateRoutineRequestSchema,
+} from '@/proto/api/v1/routine_service_pb'
 import { WorkoutService, type CreateWorkoutRequest } from '@/proto/api/v1/workout_service_pb'
 import { useConnectionStore } from '@/stores/connection'
+import { queueKey } from '@/stores/queueKey'
 
 // Mutations that may be queued while offline and replayed on reconnect.
 // Making another method offline-capable is one entry here: how its request is
@@ -24,7 +34,7 @@ import { useConnectionStore } from '@/stores/connection'
 // reason about serializing arbitrary messages.
 type Replayer = {
   serialize: (message: Message) => string
-  replay: (request: string) => Promise<unknown>
+  replay: (request: string, entry: PendingMutation) => Promise<unknown>
 }
 
 // A save waits for the queue to drain first, so a replay is given the same
@@ -56,10 +66,71 @@ const replayers: Record<string, Replayer> = {
         replayDeadline,
       ),
   },
+  [`${RoutineService.typeName}.CreateRoutine`]: {
+    serialize: (message) =>
+      JSON.stringify(
+        toJson(RoutineService.method.createRoutine.input, message as CreateRoutineRequest),
+      ),
+    replay: async (request, { amended }) => {
+      const routine = fromJson(
+        RoutineService.method.createRoutine.input,
+        JSON.parse(request) as JsonValue,
+      )
+      await routineClient.createRoutine(routine, replayDeadline)
+      if (!amended) return
+
+      // The attempt that was queued may have been stored with its reply lost.
+      // A repeated create changes nothing then, so the edit is sent as one.
+      await routineClient.updateRoutine(updateOf(routine), replayDeadline)
+    },
+  },
+  [`${RoutineService.typeName}.UpdateRoutine`]: {
+    serialize: (message) =>
+      JSON.stringify(
+        toJson(RoutineService.method.updateRoutine.input, message as UpdateRoutineRequest),
+      ),
+    replay: (request) =>
+      routineClient.updateRoutine(
+        fromJson(RoutineService.method.updateRoutine.input, JSON.parse(request) as JsonValue),
+        replayDeadline,
+      ),
+  },
+  [`${RoutineService.typeName}.UpdateExerciseOrder`]: {
+    serialize: (message) =>
+      JSON.stringify(
+        toJson(
+          RoutineService.method.updateExerciseOrder.input,
+          message as UpdateExerciseOrderRequest,
+        ),
+      ),
+    replay: (request) =>
+      routineClient.updateExerciseOrder(
+        fromJson(RoutineService.method.updateExerciseOrder.input, JSON.parse(request) as JsonValue),
+        replayDeadline,
+      ),
+  },
+  [`${RoutineService.typeName}.DeleteRoutine`]: {
+    serialize: (message) =>
+      JSON.stringify(
+        toJson(RoutineService.method.deleteRoutine.input, message as DeleteRoutineRequest),
+      ),
+    replay: (request) =>
+      routineClient.deleteRoutine(
+        fromJson(RoutineService.method.deleteRoutine.input, JSON.parse(request) as JsonValue),
+        replayDeadline,
+      ),
+  },
 }
 
-/** Names a method the way a queued entry records it. */
-export const queueKey = (method: DescMethodUnary) => `${method.parent.typeName}.${method.name}`
+const updateOf = ({ id, name, exerciseIds, groups }: CreateRoutineRequest) =>
+  createMessage(UpdateRoutineRequestSchema, {
+    routine: {
+      id,
+      name,
+      groups,
+      exercises: exerciseIds.map((exerciseId) => ({ id: exerciseId })),
+    },
+  })
 
 // The request stays a JSON string rather than a JsonValue, so a recursive JSON
 // type never has to be carried through the store's own types.
@@ -67,11 +138,16 @@ export type PendingMutation = {
   method: string
   request: string
   queuedAt: string
+  /** The routine this entry leaves behind, as the device shows it until it syncs. */
+  routine?: string
+  /** The request was rewritten after it was first tried. */
+  amended?: boolean
 }
 
 interface MutationQueueState {
   pending: PendingMutation[]
-  enqueue: (method: DescMethodUnary, message: Message) => void
+  enqueue: (method: DescMethodUnary, message: Message, routine?: string) => void
+  amend: (entry: PendingMutation, message: Message, routine: string) => boolean
   flush: () => Promise<void>
   clear: () => void
 }
@@ -101,7 +177,7 @@ export const useMutationQueueStore = create<MutationQueueState>()(
 
       // Typed against the descriptor base types: the replayer registry, not the
       // signature, is what guarantees a queued request can be replayed.
-      enqueue: (method, message) => {
+      enqueue: (method, message, routine) => {
         const key = queueKey(method)
         const replayer = replayers[key]
         if (!replayer) throw new Error(`method ${key} is not queueable`)
@@ -113,9 +189,25 @@ export const useMutationQueueStore = create<MutationQueueState>()(
               method: key,
               request: replayer.serialize(message),
               queuedAt: new Date().toISOString(),
+              ...(routine === undefined ? {} : { routine }),
             },
           ],
         })
+      },
+
+      /**
+       * Rewrites a queued request in place, and answers whether it could: one
+       * being replayed right now is already on its way out as it was.
+       */
+      amend: (entry, message, routine) => {
+        const { pending } = get()
+        const replayer = replayers[entry.method]
+        const sending = flushing !== undefined && pending[0] === entry
+        if (!replayer || sending || !pending.includes(entry)) return false
+
+        const amended = { ...entry, request: replayer.serialize(message), routine, amended: true }
+        set({ pending: pending.map((queued) => (queued === entry ? amended : queued)) })
+        return true
       },
 
       flush: () => {
@@ -128,7 +220,7 @@ export const useMutationQueueStore = create<MutationQueueState>()(
             try {
               // A queue persisted by an older build can name a method this one
               // no longer registers; dropping it silently loses the workout.
-              if (replayer) await replayer.replay(entry.request)
+              if (replayer) await replayer.replay(entry.request, entry)
               else console.error('dropping queued mutation with no replayer', entry.method)
             } catch (error) {
               // Still unreachable, or the backend faulted: keep everything for

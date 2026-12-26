@@ -6,9 +6,13 @@ import { persist } from 'zustand/middleware'
 import { migratedStorage } from '@/stores/persistence'
 
 import { getDashboard } from '@/http/requests'
+import { useConnectionStore } from '@/stores/connection'
+import { dashboardWithPending, queueHoldsRoutines } from '@/stores/pendingRoutines'
 
 interface DashboardState {
   preferredRoutineId: string
+  /** The preference the last dashboard was asked for with, which is what it is cached under. */
+  answeredRoutineId: string | undefined
   dashboard: GetDashboardResponse | undefined
   loading: boolean
   /** The last load failed, so an absent dashboard is not an empty account. */
@@ -31,6 +35,7 @@ export const useDashboardStore = create<DashboardState>()(
   persist(
     (set, get) => ({
       preferredRoutineId: '',
+      answeredRoutineId: undefined,
       dashboard: undefined,
       loading: false,
       failed: false,
@@ -39,14 +44,29 @@ export const useDashboardStore = create<DashboardState>()(
         const load = ++latestLoad
         set({ loading: true })
         try {
-          const response = await getDashboard(get().preferredRoutineId)
+          const { preferredRoutineId, answeredRoutineId } = get()
+          let asked = preferredRoutineId
+          let answer = await getDashboard(asked)
+          // Offline, a routine picked since the last visit has no cached
+          // dashboard of its own; the last one answered still has them all.
+          if (
+            !answer &&
+            !useConnectionStore.getState().online &&
+            answeredRoutineId !== undefined &&
+            answeredRoutineId !== asked
+          ) {
+            asked = answeredRoutineId
+            answer = await getDashboard(asked)
+          }
           if (load !== latestLoad) return
-          if (!response) {
+          if (!answer) {
             set({ failed: true })
             return
           }
 
-          set({ dashboard: response, failed: false })
+          const untouched = asked === preferredRoutineId && !queueHoldsRoutines()
+          const response = untouched ? answer : dashboardWithPending(answer, preferredRoutineId)
+          set({ answeredRoutineId: asked, dashboard: response, failed: false })
           if (
             !response.activePlan &&
             response.nextRoutine?.id &&
@@ -72,9 +92,12 @@ export const useDashboardStore = create<DashboardState>()(
     {
       name: 'dashboard',
       storage: migratedStorage(),
-      // The response itself is server state; only the choice of routine is
-      // worth carrying across a reload.
-      partialize: ({ preferredRoutineId }) => ({ preferredRoutineId }),
+      // The response itself is server state; only the choice of routine, and
+      // the one the cached dashboard was asked with, outlive a reload.
+      partialize: ({ preferredRoutineId, answeredRoutineId }) => ({
+        preferredRoutineId,
+        answeredRoutineId,
+      }),
     },
   ),
 )

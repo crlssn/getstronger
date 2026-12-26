@@ -6,7 +6,8 @@ import { useMemo, useState } from 'react'
 
 import { ExerciseService } from '@/proto/api/v1/exercise_service_pb'
 import { ExerciseSchema } from '@/proto/api/v1/shared_pb'
-import { queueKey, useMutationQueueStore } from '@/stores/mutationQueue'
+import { useMutationQueueStore } from '@/stores/mutationQueue'
+import { queueKey } from '@/stores/queueKey'
 
 const createExerciseKey = queueKey(ExerciseService.method.createExercise)
 

@@ -311,6 +311,85 @@ test.describe('offline mode', () => {
     await expect(page.getByRole('table', { name: `${exerciseName} sets` })).toBeVisible()
   })
 
+  // The whole gym-basement sequence: every step used to fail, because neither
+  // the exercise nor the routine had an id until the server minted one.
+  test('builds a routine offline out of an offline exercise, trains it, and syncs both @mutation', async ({
+    context,
+    page,
+  }, testInfo) => {
+    testInfo.annotations.push(allowRuntimeErrors)
+
+    const exerciseName = `Sled pull ${Date.now()}`
+    const draftName = `Basement ${Date.now()}`
+    const routineName = `${draftName} edited`
+    const routineCard = (name: string) =>
+      page.getByRole('main').locator('article').filter({ hasText: name })
+
+    await page.goto('/routines')
+    await expect(page.getByRole('main').locator('article').first()).toBeVisible()
+    await openLibraryOnline(page)
+
+    await context.setOffline(true)
+    let saved: Promise<unknown> | undefined
+    try {
+      await createExerciseOffline(page, exerciseName)
+
+      // Training opens on the routines.
+      await navLink(page, 'Training').click()
+      await expect(page).toHaveURL(/\/routines$/)
+      await page.getByRole('link', { name: 'New routine' }).first().click()
+      await page.getByRole('button', { name: /^Blank/ }).click()
+      await page.getByLabel('Routine name').fill(draftName)
+      await page.getByRole('button', { name: /Add exercise/ }).click()
+      await page
+        .getByRole('dialog')
+        .getByRole('button')
+        .filter({ hasText: exerciseName })
+        .first()
+        .click()
+      await page.getByRole('button', { name: 'Create routine' }).click()
+      await expect(page.getByText('Routine saved on this device')).toBeVisible()
+      await expect(routineCard(draftName)).toBeVisible()
+
+      await routineCard(draftName)
+        .getByRole('link', { name: new RegExp(draftName) })
+        .click()
+      await page.getByRole('link', { name: 'Edit exercises' }).click()
+      await page.getByLabel('Routine name').fill(routineName)
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      await expect(page.getByText('Changes saved on this device')).toBeVisible()
+      // The rename joins the create it edits: the exercise, and one routine.
+      await expect(offlineBanner(page)).toContainText('2 changes will sync')
+
+      await page.getByRole('link', { name: 'Start workout' }).click()
+      await logFirstSet(page, exerciseName)
+      await finishAndSave(page)
+      await expect(page).toHaveURL(/\/home$/)
+
+      // The workout is last in the queue, so its save is everything's.
+      saved = page.waitForResponse(
+        (response) => response.url().includes('CreateWorkout') && response.ok(),
+      )
+    } finally {
+      await context.setOffline(false)
+    }
+
+    await saved
+    await expect(offlineBanner(page)).toHaveCount(0)
+
+    // One routine, in the state the device was showing.
+    await page.goto('/routines')
+    await expect(routineCard(draftName)).toHaveCount(1)
+    await expect(routineCard(routineName)).toHaveCount(1)
+
+    // The workout hangs off it, so the routine knows when it was last trained.
+    await page.goto('/workout')
+    const history = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: 'Previous workouts' }) })
+    await expect(history.getByRole('link', { name: new RegExp(routineName) }).first()).toBeVisible()
+  })
+
   // A save the server committed but whose reply never arrived is queued and
   // sent again on reconnect. It used to be stored twice; the key the request
   // carries lets the server answer the repeat with the workout it already has.

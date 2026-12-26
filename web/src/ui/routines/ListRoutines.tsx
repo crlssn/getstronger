@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom'
 import { listRoutines } from '@/http/requests'
 import { lastPerformedIn, useActivityStore } from '@/stores/activity'
 import { selectActivePlan, selectNextRoutine, useDashboardStore } from '@/stores/dashboard'
+import { useRoutinesWithPending } from '@/stores/pendingRoutines'
 import { AppEmptyState } from '@/ui/components/AppEmptyState'
 import { AppErrorState } from '@/ui/components/AppErrorState'
 import { AppButton } from '@/ui/components/AppButton'
@@ -43,7 +44,8 @@ export const ListRoutines = () => {
   const upNextId = activePlan ? plannedRoutineId : preferredRoutineId
   const routineLastPerformed = useActivityStore((state) => state.routineLastPerformed)
 
-  const [routines, setRoutines] = useState<Routine[]>([])
+  const [fetched, setFetched] = useState<Routine[]>([])
+  const routines = useRoutinesWithPending(fetched)
   const [search, setSearch] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -56,7 +58,7 @@ export const ListRoutines = () => {
       return
     }
 
-    setRoutines((current) => appendPage(current, response.routines))
+    setFetched((current) => appendPage(current, response.routines))
     setFromResponse(response.pagination)
   }, [currentPageToken, setFromResponse])
 

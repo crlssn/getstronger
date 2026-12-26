@@ -23,7 +23,12 @@ export const clearAccountState = () => {
   useNotificationStore.getState().stopUnreadNotifications()
   useMutationQueueStore.getState().clear()
   useWorkoutStore.setState({ workouts: {} })
-  useDashboardStore.setState({ preferredRoutineId: '', dashboard: undefined, loading: false })
+  useDashboardStore.setState({
+    preferredRoutineId: '',
+    answeredRoutineId: undefined,
+    dashboard: undefined,
+    loading: false,
+  })
   useEmailVerificationStore.getState().clear()
   usePreferencesStore.getState().reset()
   clearOfflineCache()
