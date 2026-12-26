@@ -178,8 +178,8 @@ export MISE_YES=1
 repo=/home/user/getstronger
 export PATH="/root/go/bin:$PATH"
 # 'go install' otherwise picks the oldest toolchain each module allows, and a
-# golangci-lint built by Go 1.26 refuses .golangci.yml for targeting 1.27.1.
-export GOTOOLCHAIN=go1.27.1
+# golangci-lint built by Go 1.26 refuses .golangci.yml for targeting 1.27.5.
+export GOTOOLCHAIN=go1.27.5
 
 # npm is the only route that works: mise.run is not allowlisted, and the
 # GitHub proxy scopes release assets to the repositories attached to a session.
@@ -193,7 +193,7 @@ docker pull postgres:16.4-alpine &
 # proxy.golang.org instead — the one host the agent proxy never touches.
 for tool in \
   github.com/bufbuild/buf/cmd/buf@v1.72.0 \
-  github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2 \
+  github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 \
   mvdan.cc/gofumpt@v0.10.0 \
   golang.org/x/tools/cmd/goimports@v0.48.0 \
   go.uber.org/mock/mockgen@v0.6.0; do
