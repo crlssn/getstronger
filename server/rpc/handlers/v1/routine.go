@@ -39,18 +39,56 @@ func (h *routineLibrary) CreateRoutine(ctx context.Context, req *connect.Request
 		return nil, err
 	}
 
+	routineID, err := parser.OptionalUUID(req.Msg.GetId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, nil)
+	}
+
 	routine, err := h.repo.CreateRoutine(ctx, repo.CreateRoutineParams{
+		ID:          routineID,
 		UserID:      userID,
 		Name:        req.Msg.GetName(),
 		ExerciseIDs: exerciseIDs,
 		Groups:      groups,
 	})
+	if errors.Is(err, training.ErrRoutineAlreadyCreated) {
+		return h.createdRoutine(ctx, routineID, userID)
+	}
+	if errors.Is(err, repo.ErrRoutineExerciseBelongsToAnotherUser) || errors.Is(err, repo.ErrRoutineExerciseDeleted) {
+		log.Warn("Routine exercises refused for creation", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInvalidArgument, nil)
+	}
 	if err != nil {
 		log.Error("Create routine", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInternal, nil)
 	}
 
 	log.Info("Routine created")
+	return connect.NewResponse(&apiv1.CreateRoutineResponse{
+		Id: routine.ID.String(),
+	}), nil
+}
+
+// createdRoutine answers a create under an id already stored: a replay of a
+// create the server committed but never answered for gets the stored routine,
+// and an id somebody else minted is refused without saying whose it is.
+func (h *routineLibrary) createdRoutine(ctx context.Context, routineID, userID uuid.UUID) (*connect.Response[apiv1.CreateRoutineResponse], error) {
+	log := xcontext.MustExtractLogger(ctx).With(xzap.FiledRoutineID(routineID))
+
+	routine, err := h.repo.GetRoutine(ctx,
+		repo.GetRoutineWithID(routineID),
+		repo.GetRoutineWithUserID(userID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			log.Warn("Routine id taken by another athlete")
+			return nil, connect.NewError(connect.CodeAlreadyExists, nil)
+		}
+
+		log.Error("Get routine for repeated create", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInternal, nil)
+	}
+
+	log.Info("Repeated routine create answered with the stored routine")
 	return connect.NewResponse(&apiv1.CreateRoutineResponse{
 		Id: routine.ID.String(),
 	}), nil

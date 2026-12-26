@@ -37,6 +37,12 @@ message CreateRoutineRequest {
   // Optional. When set, it describes how exercise_ids are grouped; when empty,
   // the routine gets a single straight-sets group holding every exercise.
   repeated RoutineGroup groups = 3;
+  // Optional. The id the routine is stored under, minted by the client so a
+  // workout can name a routine built offline before the create has reached the
+  // server. A repeat of an id its owner already used is answered with the
+  // routine already stored; one another athlete owns is refused. Omitting it
+  // lets the server mint the id.
+  optional string id = 4 [(buf.validate.field).string.uuid = true];
 }
 message CreateRoutineResponse {
   string id = 1;

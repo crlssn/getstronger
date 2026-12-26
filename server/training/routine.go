@@ -37,6 +37,10 @@ var (
 	// ErrRoutineExerciseOrderMismatch reports a reordering that names something
 	// other than exactly the exercises the routine already holds.
 	ErrRoutineExerciseOrderMismatch = errors.New("routine exercise order does not match the routine")
+	// ErrRoutineAlreadyCreated reports a create under an id the store already
+	// holds a routine for: a queued create replayed, or an id somebody else
+	// minted. It says nothing about who owns that routine.
+	ErrRoutineAlreadyCreated = errors.New("routine is already created")
 )
 
 // ResolveRoutineExercises arranges available into the order requestedIDs asks
