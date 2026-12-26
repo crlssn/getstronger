@@ -2,6 +2,8 @@ package v1_test
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -343,6 +345,55 @@ func (s *authSuite) TestSignupReleasesAUsernameAnAbandonedSignupHeld() {
 		expected := rpc.Error(connect.CodeAlreadyExists, v1.Error_ERROR_USERNAME_TAKEN)
 		s.Require().Equal(expected.Error(), err.Error())
 	})
+}
+
+// Releasing the name and opening the account are one transaction, so a release
+// the database refuses leaves the holder in place and no account behind.
+func (s *authSuite) TestSignupFailsWhenTheHeldUsernameCannotBeReleased() {
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	stale := time.Now().Add(-account.UnverifiedSignupLifetime - time.Minute)
+	held := s.factory.NewUser(
+		factory.UserAuthID(s.factory.NewAuth(factory.AuthCreatedAt(stale)).ID),
+		factory.UserUsername("stuck.handle"),
+	)
+	s.Require().NoError(refuseAuthDelete(ctx, s.container.DB, held.AuthID))
+	s.mocks.email.EXPECT().SendVerification(gomock.Any(), gomock.Any()).Times(0)
+
+	address := strings.ToLower(gofakeit.Email())
+	_, err := s.handler.Signup(ctx, &connect.Request[v1.SignupRequest]{
+		Msg: &v1.SignupRequest{
+			Email:                address,
+			Password:             "password",
+			PasswordConfirmation: "password",
+			Name:                 gofakeit.Name(),
+			Username:             "stuck.handle",
+		},
+	})
+	s.Require().Equal(connect.CodeInternal, connect.CodeOf(err))
+
+	db := bob.NewDB(s.container.DB)
+	kept, err := models.Auths.Query(models.SelectWhere.Auths.ID.EQ(held.AuthID)).Exists(ctx, db)
+	s.Require().NoError(err)
+	s.Require().True(kept)
+
+	opened, err := models.Auths.Query(models.SelectWhere.Auths.Email.EQ(address)).Exists(ctx, db)
+	s.Require().NoError(err)
+	s.Require().False(opened)
+}
+
+// refuseAuthDelete makes the database reject deleting one auth row, and only
+// that one, so the rest of the suite's container is unaffected.
+func refuseAuthDelete(ctx context.Context, db *sql.DB, authID uuid.UUID) error {
+	_, err := db.ExecContext(ctx, fmt.Sprintf(`
+		CREATE FUNCTION refuse_auth_delete() RETURNS trigger LANGUAGE plpgsql AS
+			$$ BEGIN RAISE EXCEPTION 'auth delete refused'; END $$;
+		CREATE TRIGGER refuse_auth_delete BEFORE DELETE ON auth
+			FOR EACH ROW WHEN (OLD.id = '%s') EXECUTE FUNCTION refuse_auth_delete();`, authID))
+	if err != nil {
+		return fmt.Errorf("auth delete trigger create: %w", err)
+	}
+
+	return nil
 }
 
 func (s *authSuite) TestLogin() {

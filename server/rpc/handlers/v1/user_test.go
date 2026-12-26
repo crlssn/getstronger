@@ -156,6 +156,27 @@ func (s *userSuite) TestUpdateUserUsername() {
 		s.Require().Equal("squatted.handle", res.Msg.GetUser().GetUsername())
 	})
 
+	s.Run("err_abandoned_username_cannot_be_released", func() {
+		stale := time.Now().Add(-account.UnverifiedSignupLifetime - time.Minute)
+		held := s.factory.NewUser(
+			factory.UserAuthID(s.factory.NewAuth(factory.AuthCreatedAt(stale)).ID),
+			factory.UserUsername("stuck.handle"),
+		)
+		user := s.factory.NewUser()
+		ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+		ctx = xcontext.WithUserID(ctx, user.ID)
+		s.Require().NoError(refuseAuthDelete(ctx, s.container.DB, held.AuthID))
+
+		_, err := s.handler.UpdateUserUsername(ctx, &connect.Request[v1.UpdateUserUsernameRequest]{
+			Msg: &v1.UpdateUserUsernameRequest{Username: "stuck.handle"},
+		})
+		s.Require().Equal(connect.CodeInternal, connect.CodeOf(err))
+
+		unchanged, err := s.repo.GetUser(ctx, repo.GetUserWithID(user.ID))
+		s.Require().NoError(err)
+		s.Require().Equal(user.Username, unchanged.Username)
+	})
+
 	// A reserved name answers exactly as a held one does, so that the endpoint
 	// cannot be used to map out which names the app keeps for itself.
 	s.Run("err_username_reserved", func() {
