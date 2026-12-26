@@ -89,6 +89,13 @@ test.describe('offline mode', () => {
     await logFirstSet(page, name)
   }
 
+  const dropSavedResponses = (page: Parameters<typeof logIn>[0]) =>
+    page.evaluate(() => {
+      for (const key of Object.keys(window.localStorage)) {
+        if (key.startsWith('offlineCache:')) window.localStorage.removeItem(key)
+      }
+    })
+
   test('serves cached pages and shows the banner while offline', async ({
     context,
     page,
@@ -121,6 +128,42 @@ test.describe('offline mode', () => {
     await expect(offlineBanner(page)).toHaveCount(0)
   })
 
+  // Only what had been browsed used to survive the connection, so a routine
+  // never opened could not be started and search found nothing.
+  test('starts a routine never opened online, and finds an exercise, while offline', async ({
+    context,
+    page,
+  }, testInfo) => {
+    testInfo.annotations.push(allowRuntimeErrors)
+
+    // The library arrives behind the home screen, and is kept once it all has.
+    await page.waitForFunction(() => {
+      const ledger = window.localStorage.getItem('offlineCache:ledger') ?? '{}'
+      return ((JSON.parse(ledger) as { kept?: string[] }).kept ?? []).length > 0
+    })
+    await page.waitForLoadState('networkidle')
+
+    await context.setOffline(true)
+    try {
+      await page.getByRole('button', { name: 'Search', exact: true }).click()
+      const search = page.getByRole('searchbox')
+      const results = page.getByRole('region', { name: 'Search' })
+      await search.fill('walk')
+      await expect(results.locator('a[href^="/exercises/"]').first()).toContainText(/walk/i)
+      await expect(offlineBanner(page)).toBeVisible()
+
+      await results.getByRole('link', { name: /Walk-Run Intervals/ }).click()
+      await expect(page.getByRole('heading', { name: 'Walk-Run Intervals' })).toBeVisible()
+      await page.getByRole('link', { name: 'Start workout' }).click()
+
+      // Its blocks came along too, which the list of routines leaves out.
+      await expect(page).toHaveURL(/\/workouts\/routine\/[0-9a-f-]+$/)
+      await expect(page.getByText('Round 5', { exact: true })).toBeVisible()
+    } finally {
+      await context.setOffline(false)
+    }
+  })
+
   // A failed fetch used to be indistinguishable from an empty list: the library
   // came back "No exercises yet" for an account that has a full one.
   test('tells a failed list apart from an empty one, and reloads it on retry', async ({
@@ -128,7 +171,9 @@ test.describe('offline mode', () => {
   }, testInfo) => {
     testInfo.annotations.push(allowRuntimeErrors)
 
+    // With a library on the device the list would be served instead of failing.
     await page.route('**/ListExercises', (route) => route.abort())
+    await dropSavedResponses(page)
     await navLink(page, 'Exercises').click()
     await expect(page).toHaveURL(/\/exercises$/)
 

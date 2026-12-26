@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { startDeviceLibrary } from '@/http/deviceLibrary'
 import { clearOfflineCache } from '@/http/offlineCache'
 import { useAuthStore } from '@/stores/auth'
 import { selectBottomChrome, useBottomChrome } from '@/stores/bottomChrome'
@@ -11,8 +12,9 @@ import { startMutationQueue, useMutationQueueStore } from '@/stores/mutationQueu
 import styles from './AppOfflineBanner.module.css'
 
 // Owns the app's offline lifecycle: watches connectivity, tells the user when
-// the app is showing saved data, flushes changes queued while offline, and
-// sweeps the offline state away on logout.
+// the app is showing saved data, keeps the training library on the device,
+// flushes changes queued while offline, and sweeps the offline state away on
+// logout.
 export const AppOfflineBanner = () => {
   const { t } = useTranslation()
   const online = useConnectionStore((state) => state.online)
@@ -28,6 +30,8 @@ export const AppOfflineBanner = () => {
 
     return () => connection.stop()
   }, [])
+
+  useEffect(() => startDeviceLibrary(), [])
 
   useEffect(
     () =>

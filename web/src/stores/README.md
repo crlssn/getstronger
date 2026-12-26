@@ -52,6 +52,9 @@ asynchronous, so a store on native is empty for a tick after it is created:
 `main.tsx` waits on before anything reads one. A new persisted store goes on
 that list — its spec fails otherwise.
 
+The responses kept for reading offline follow the stores: `localStorage` on the
+web, Preferences on native, bounded by [`responseCache.ts`](../http/responseCache.ts).
+
 **Tests reset the store themselves.** A store is a module singleton, so state
 set by one test is still there in the next; a `beforeEach` that merges the
 initial values back in is what isolates them:
