@@ -1,5 +1,5 @@
 # Built by the deploy workflow and pushed to rg.fr-par.scw.cloud/getstronger/server.
-FROM golang:1.27.1-alpine3.23 AS build
+FROM golang:1.27.5-alpine3.24 AS build
 
 WORKDIR /src
 

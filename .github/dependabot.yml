@@ -31,3 +31,10 @@ updates:
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 10
+  # The gomod updater never moves the go directive or the base images, so
+  # without this the production binary stays on whatever Go it was built with.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5

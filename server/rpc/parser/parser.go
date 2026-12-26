@@ -617,6 +617,8 @@ func NotificationWorkout(nType notification.Type, workout *training.Workout) Not
 			}
 
 			n.Type.(*apiv1.Notification_WorkoutLike_).WorkoutLike.Workout = Workout(workout) //nolint:forcetypeassert
+		case notification.TypeFollow:
+			// A follow names no workout.
 		}
 	}
 }

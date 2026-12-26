@@ -264,7 +264,7 @@ func normalizeRoutineExercise(exercise RoutineExerciseDraft) RoutineExerciseDraf
 		normalized.TargetDurationSeconds = clampInt32(exercise.TargetDurationSeconds, routineGroupMaxTargetDurationSeconds)
 	case RoutineExerciseTrackingDistance:
 		normalized.TargetDistanceMeters = clampInt32(exercise.TargetDistanceMeters, routineGroupMaxDistanceMeters)
-	default:
+	case RoutineExerciseTrackingSets:
 		normalized.Sets = clampInt32(exercise.Sets, routineGroupMaxSets)
 		if exercise.RestSeconds != nil {
 			rest := clampInt32(*exercise.RestSeconds, routineGroupMaxRestSeconds)
