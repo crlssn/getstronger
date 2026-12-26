@@ -1366,6 +1366,34 @@ func (s *repoSuite) TestCreateRoutineKeepsRequestedExerciseOrder() {
 	s.Require().Equal(exerciseIDs, s.routineExerciseIDs(routine.ID))
 }
 
+// TestCreateRoutineWithID covers the id a client mints for itself: the store
+// uses it, and refuses a second routine under it whoever sends that one.
+func (s *repoSuite) TestCreateRoutineWithID() {
+	ctx := context.Background()
+	routineID := uuid.Must(uuid.NewV4())
+	params := func() repo.CreateRoutineParams {
+		user := s.factory.NewUser()
+		exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+		return repo.CreateRoutineParams{
+			ID:          routineID,
+			UserID:      user.ID,
+			Name:        "Legs",
+			ExerciseIDs: []uuid.UUID{exercise.ID},
+		}
+	}
+
+	first := params()
+	routine, err := s.repo.CreateRoutine(ctx, first)
+	s.Require().NoError(err)
+	s.Require().Equal(routineID, routine.ID)
+
+	_, err = s.repo.CreateRoutine(ctx, first)
+	s.Require().ErrorIs(err, training.ErrRoutineAlreadyCreated)
+
+	_, err = s.repo.CreateRoutine(ctx, params())
+	s.Require().ErrorIs(err, training.ErrRoutineAlreadyCreated)
+}
+
 // routineExercises names a group's exercises, none of them overriding the rest
 // the exercise library already says they take.
 func routineExercises(ids ...uuid.UUID) []training.RoutineExerciseDraft {

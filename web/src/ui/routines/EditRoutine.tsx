@@ -6,7 +6,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 
-import { consumeRequestError, getRoutine, updateRoutine } from '@/http/requests'
+import {
+  consumeRequestError,
+  consumeRequestOffline,
+  getRoutine,
+  updateRoutine,
+} from '@/http/requests'
+import { draftRoutine, queueRoutineUpdate } from '@/stores/pendingRoutines'
 import { useToastStore } from '@/stores/toasts'
 import { AppErrorState } from '@/ui/components/AppErrorState'
 import { AppSkeleton } from '@/ui/components/AppSkeleton'
@@ -64,13 +70,22 @@ export const EditRoutine = () => {
     updatedName: string,
     updatedExerciseIds: string[],
     updatedGroups: DraftGroup[],
+    updatedExercises: Exercise[],
   ) => {
     setSaving(true)
     setError(undefined)
     try {
       const response = await updateRoutine(id, updatedName, updatedExerciseIds, updatedGroups)
       if (!response) {
-        setError(consumeRequestError() ?? t('common.somethingWentWrong'))
+        const message = consumeRequestError()
+        if (consumeRequestOffline()) {
+          queueRoutineUpdate(draftRoutine(id, updatedName, updatedExercises, updatedGroups))
+          useToastStore.getState().success(t('routine.form.updatedOffline'))
+          await leave(`/routines/${id}`)
+          return
+        }
+
+        setError(message ?? t('common.somethingWentWrong'))
         return
       }
 
@@ -96,9 +111,7 @@ export const EditRoutine = () => {
       initialGroups={groups}
       saving={saving}
       error={error}
-      onSave={(updatedName, updatedIds, updatedGroups) =>
-        void onSave(updatedName, updatedIds, updatedGroups)
-      }
+      onSave={(...values) => void onSave(...values)}
     />
   )
 }

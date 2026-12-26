@@ -1,12 +1,15 @@
+import type { Exercise } from '@/proto/api/v1/shared_pb'
 import type { DraftGroup } from '@/utils/routineGroups'
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { consumeRequestError, createRoutine } from '@/http/requests'
+import { consumeRequestError, consumeRequestOffline, createRoutine } from '@/http/requests'
 import posthog from '@/posthog'
+import { draftRoutine, queueRoutineCreate } from '@/stores/pendingRoutines'
 import { useToastStore } from '@/stores/toasts'
 import { RoutineForm } from '@/ui/routines/RoutineForm'
+import { randomUUID } from '@/utils/randomUUID'
 import { useLeave } from '@/utils/useLeave'
 
 export const CreateRoutine = () => {
@@ -15,13 +18,28 @@ export const CreateRoutine = () => {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
 
-  const onSave = async (name: string, exerciseIds: string[], groups: DraftGroup[]) => {
+  const onSave = async (
+    name: string,
+    exerciseIds: string[],
+    groups: DraftGroup[],
+    exercises: Exercise[],
+  ) => {
     setSaving(true)
     setError(undefined)
     try {
-      const response = await createRoutine(name, exerciseIds, groups)
+      const id = randomUUID()
+      const response = await createRoutine(name, exerciseIds, groups, id)
       if (!response) {
-        setError(consumeRequestError() ?? t('common.somethingWentWrong'))
+        const message = consumeRequestError()
+        if (consumeRequestOffline()) {
+          queueRoutineCreate(draftRoutine(id, name, exercises, groups))
+          posthog.capture('routine_created', { offline: true })
+          useToastStore.getState().success(t('routine.form.createdOffline'))
+          await leave('/routines')
+          return
+        }
+
+        setError(message ?? t('common.somethingWentWrong'))
         return
       }
 
@@ -41,7 +59,7 @@ export const CreateRoutine = () => {
       submitLabel={t('routine.form.create')}
       saving={saving}
       error={error}
-      onSave={(name, exerciseIds, groups) => void onSave(name, exerciseIds, groups)}
+      onSave={(...values) => void onSave(...values)}
     />
   )
 }

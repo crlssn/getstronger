@@ -306,6 +306,53 @@ func (s *routineSuite) TestCreateRoutineWithoutGroups() {
 	s.Require().Len(routine.GetGroups()[0].GetExercises(), 2)
 }
 
+// TestCreateRoutineWithID covers the id a client mints for itself, so a routine
+// built offline can be trained before the create has been sent.
+func (s *routineSuite) TestCreateRoutineWithID() {
+	user := s.factory.NewUser()
+	ctx := s.context(user)
+	exerciseIDs := s.exerciseIDs(s.factory.NewExerciseSlice(1, factory.ExerciseUserID(user.ID)))
+	routineID := uuid.Must(uuid.NewV4()).String()
+
+	request := func(id, name string, exerciseIDs []string) *connect.Request[apiv1.CreateRoutineRequest] {
+		return connect.NewRequest(&apiv1.CreateRoutineRequest{Id: &id, Name: name, ExerciseIds: exerciseIDs})
+	}
+
+	created, err := s.handler.CreateRoutine(ctx, request(routineID, "Stored first", exerciseIDs))
+	s.Require().NoError(err)
+	s.Require().Equal(routineID, created.Msg.GetId())
+
+	// A replayed create does not overwrite what the first one stored.
+	repeated, err := s.handler.CreateRoutine(ctx, request(routineID, "Sent again", exerciseIDs))
+	s.Require().NoError(err)
+	s.Require().Equal(routineID, repeated.Msg.GetId())
+	s.Require().Equal("Stored first", s.getRoutine(ctx, routineID).GetName())
+
+	stranger := s.factory.NewUser()
+	theirs := s.exerciseIDs(s.factory.NewExerciseSlice(1, factory.ExerciseUserID(stranger.ID)))
+	_, err = s.handler.CreateRoutine(s.context(stranger), request(routineID, "Taken", theirs))
+	s.Require().Equal(connect.CodeAlreadyExists, connect.CodeOf(err))
+
+	_, err = s.handler.CreateRoutine(ctx, request("leg-day", "Legs", exerciseIDs))
+	s.Require().Equal(connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
+// A queued create is replayed until the backend refuses it, so an exercise the
+// routine may not hold has to be a refusal rather than a fault.
+func (s *routineSuite) TestCreateRoutineRefusesAnExerciseItMayNotHold() {
+	user := s.factory.NewUser()
+	theirs := s.factory.NewExercise()
+	deleted := s.factory.NewExercise(factory.ExerciseUserID(user.ID), factory.ExerciseDeleted())
+
+	for _, exerciseID := range []string{theirs.ID.String(), deleted.ID.String()} {
+		_, err := s.handler.CreateRoutine(s.context(user), connect.NewRequest(&apiv1.CreateRoutineRequest{
+			Name:        "Legs",
+			ExerciseIds: []string{exerciseID},
+		}))
+		s.Require().Equal(connect.CodeInvalidArgument, connect.CodeOf(err))
+	}
+}
+
 func (s *routineSuite) TestCreateRoutineWithGroups() {
 	user := s.factory.NewUser()
 	ctx := s.context(user)

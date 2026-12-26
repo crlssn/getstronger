@@ -88,7 +88,13 @@ type CreateRoutineRequest struct {
 	ExerciseIds []string `protobuf:"bytes,2,rep,name=exercise_ids,json=exerciseIds,proto3" json:"exercise_ids,omitempty"`
 	// Optional. When set, it describes how exercise_ids are grouped; when empty,
 	// the routine gets a single straight-sets group holding every exercise.
-	Groups        []*RoutineGroup `protobuf:"bytes,3,rep,name=groups,proto3" json:"groups,omitempty"`
+	Groups []*RoutineGroup `protobuf:"bytes,3,rep,name=groups,proto3" json:"groups,omitempty"`
+	// Optional. The id the routine is stored under, minted by the client so a
+	// workout can name a routine built offline before the create has reached the
+	// server. A repeat of an id its owner already used is answered with the
+	// routine already stored; one another athlete owns is refused. Omitting it
+	// lets the server mint the id.
+	Id            *string `protobuf:"bytes,4,opt,name=id,proto3,oneof" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -142,6 +148,13 @@ func (x *CreateRoutineRequest) GetGroups() []*RoutineGroup {
 		return x.Groups
 	}
 	return nil
+}
+
+func (x *CreateRoutineRequest) GetId() string {
+	if x != nil && x.Id != nil {
+		return *x.Id
+	}
+	return ""
 }
 
 type CreateRoutineResponse struct {
@@ -1949,11 +1962,13 @@ var File_api_v1_routine_service_proto protoreflect.FileDescriptor
 
 const file_api_v1_routine_service_proto_rawDesc = "" +
 	"\n" +
-	"\x1capi/v1/routine_service.proto\x12\x06api.v1\x1a\x13api/v1/shared.proto\x1a\x1capi/v1/workout_service.proto\x1a\x1bbuf/validate/validate.proto\"\x99\x01\n" +
+	"\x1capi/v1/routine_service.proto\x12\x06api.v1\x1a\x13api/v1/shared.proto\x1a\x1capi/v1/workout_service.proto\x1a\x1bbuf/validate/validate.proto\"\xbf\x01\n" +
 	"\x14CreateRoutineRequest\x12\x1d\n" +
 	"\x04name\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dR\x04name\x124\n" +
 	"\fexercise_ids\x18\x02 \x03(\tB\x11\xbaH\x0e\x92\x01\v\b\x01\x10d\"\x05r\x03\xb0\x01\x01R\vexerciseIds\x12,\n" +
-	"\x06groups\x18\x03 \x03(\v2\x14.api.v1.RoutineGroupR\x06groups\"'\n" +
+	"\x06groups\x18\x03 \x03(\v2\x14.api.v1.RoutineGroupR\x06groups\x12\x1d\n" +
+	"\x02id\x18\x04 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01H\x00R\x02id\x88\x01\x01B\x05\n" +
+	"\x03_id\"'\n" +
 	"\x15CreateRoutineResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"-\n" +
 	"\x11GetRoutineRequest\x12\x18\n" +
@@ -2228,6 +2243,7 @@ func file_api_v1_routine_service_proto_init() {
 	}
 	file_api_v1_shared_proto_init()
 	file_api_v1_workout_service_proto_init()
+	file_api_v1_routine_service_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

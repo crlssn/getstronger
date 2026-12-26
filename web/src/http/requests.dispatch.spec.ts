@@ -75,7 +75,7 @@ const cases: Array<[string, () => Promise<unknown>]> = [
   ['exercise.getPreviousWorkoutSets', () => requests.getPreviousWorkoutSets(['e1'])],
 
   ['routine.getRoutine', () => requests.getRoutine('r1')],
-  ['routine.createRoutine', () => requests.createRoutine('Push', ['e1'])],
+  ['routine.createRoutine', () => requests.createRoutine('Push', ['e1'], [], 'r1')],
   ['routine.updateRoutine', () => requests.updateRoutine('r1', 'Push', ['e1'])],
   ['routine.deleteRoutine', () => requests.deleteRoutine('r1')],
   ['routine.listRoutines', () => requests.listRoutines(page)],

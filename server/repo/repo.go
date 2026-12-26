@@ -634,6 +634,11 @@ func (r *Repo) UpdateExercise(ctx context.Context, exerciseID uuid.UUID, opts ..
 }
 
 type CreateRoutineParams struct {
+	// ID is the id to store the routine under, minted by a client that has to
+	// name the routine before the create reaches here. An id already stored is
+	// rejected with training.ErrRoutineAlreadyCreated; a nil one lets the
+	// database mint it.
+	ID          uuid.UUID
 	UserID      uuid.UUID
 	Name        string
 	ExerciseIDs []uuid.UUID
@@ -666,12 +671,9 @@ func (r *Repo) CreateRoutine(ctx context.Context, p CreateRoutineParams) (*train
 
 	var routine *models.Routine
 	if err = r.NewTx(ctx, func(tx *Repo) error {
-		routine, err = models.Routines.Insert(&models.RoutineSetter{
-			UserID: omit.From(p.UserID),
-			Title:  omit.From(p.Name),
-		}).One(ctx, tx.bobExec())
+		routine, err = tx.insertRoutine(ctx, p)
 		if err != nil {
-			return fmt.Errorf("routine insert: %w", err)
+			return err
 		}
 
 		ordered := training.OrderExercisesByIDs(exercisesFromRows(exercises), p.ExerciseIDs)
@@ -691,6 +693,27 @@ func (r *Repo) CreateRoutine(ctx context.Context, p CreateRoutineParams) (*train
 	}
 
 	return routineFromRow(routine), nil
+}
+
+func (r *Repo) insertRoutine(ctx context.Context, p CreateRoutineParams) (*models.Routine, error) {
+	setter := &models.RoutineSetter{
+		UserID: omit.From(p.UserID),
+		Title:  omit.From(p.Name),
+	}
+	if !p.ID.IsNil() {
+		setter.ID = omit.From(p.ID)
+	}
+
+	routine, err := models.Routines.Insert(setter).One(ctx, r.bobExec())
+	if err != nil {
+		if uniqueViolation(err, "routines_pkey") {
+			return nil, training.ErrRoutineAlreadyCreated
+		}
+
+		return nil, fmt.Errorf("routine insert: %w", err)
+	}
+
+	return routine, nil
 }
 
 type GetRoutineOpt func() bob.Mod[*dialect.SelectQuery]
