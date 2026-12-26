@@ -110,6 +110,15 @@ func TestFactory_Auth(t *testing.T) {
 		require.True(t, created.EmailVerified)
 	})
 
+	t.Run("AuthCreatedAt", func(t *testing.T) {
+		t.Parallel()
+		createdAt := time.Now().Add(-48 * time.Hour)
+		expected := f.NewAuth(factory.AuthCreatedAt(createdAt))
+		created, err := models.FindAuth(ctx, bob.NewDB(c.DB), expected.ID)
+		require.NoError(t, err)
+		require.WithinDuration(t, createdAt, created.CreatedAt, time.Millisecond)
+	})
+
 	t.Cleanup(func() {
 		require.NoError(t, c.Terminate(ctx))
 	})

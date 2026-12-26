@@ -226,6 +226,49 @@ test.describe('guest authentication and routing', () => {
     await expect(page.getByText(`@${username} · Edit profile`, { exact: true })).toBeVisible()
   })
 
+  test('keeps a signup out of people search until it is verified @mutation', async ({
+    browser,
+    page,
+  }) => {
+    // An unverified signup may be someone squatting a name with an address
+    // they do not own, so nobody is offered it until the link is followed.
+    test.slow()
+    test.info().annotations.push(allowRuntimeErrors)
+    const name = uniqueName('Unverified Lifter')
+    const email = `${uniqueName('e2e-unverified').replaceAll(' ', '-')}@example.com`.toLowerCase()
+
+    await page.goto('/signup')
+    await page.getByLabel('Name', { exact: true }).fill(name)
+    await page.getByLabel('Username').fill(`e2e.unverified.${Date.now()}`)
+    await page.getByLabel('Email address').fill(email)
+    await page.getByLabel('Password', { exact: true }).fill('StrongPassword123!')
+    await page.getByRole('button', { name: 'Create an account' }).click()
+    await expect(page).toHaveURL(/\/verify-email\/pending$/)
+
+    await logIn(page)
+    const searchFor = async () => {
+      const searched = page.waitForResponse('**/api.v1.UserService/SearchUsers')
+      await page.goto('/home')
+      await page.getByRole('button', { name: 'Search', exact: true }).click()
+      await page
+        .getByRole('searchbox', { name: 'Search people, routines, plans, exercises', exact: true })
+        .fill(name)
+      await searched
+      return page.getByRole('region', { name: 'Search' }).getByRole('link', { name })
+    }
+
+    await expect(await searchFor()).toHaveCount(0)
+
+    // Verified in a guest browser of its own, as the signup's inbox would be.
+    const guest = await browser.newContext()
+    const inbox = await guest.newPage()
+    await inbox.goto(`/verify-email?token=${verificationToken(email)}`)
+    await expect(inbox).toHaveURL(/\/login$/)
+    await guest.close()
+
+    await expect(await searchFor()).toBeVisible()
+  })
+
   test('accepts password reset requests without exposing account existence', async ({ page }) => {
     await page.goto('/forgot-password')
     await page

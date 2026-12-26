@@ -289,6 +289,62 @@ func (s *authSuite) TestSignupRefusesACaseVariantOfARegisteredEmail() {
 	s.Require().Equal(int64(1), count)
 }
 
+// A signup that is never verified must not hold its username for good, or
+// anyone could squat a name with an address they do not own.
+func (s *authSuite) TestSignupReleasesAUsernameAnAbandonedSignupHeld() {
+	signup := func(username string) (*connect.Response[v1.SignupResponse], error) {
+		ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+		return s.handler.Signup(ctx, &connect.Request[v1.SignupRequest]{
+			Msg: &v1.SignupRequest{
+				Email:                strings.ToLower(gofakeit.Email()),
+				Password:             "password",
+				PasswordConfirmation: "password",
+				Name:                 gofakeit.Name(),
+				Username:             username,
+			},
+		})
+	}
+	stale := time.Now().Add(-account.UnverifiedSignupLifetime - time.Minute)
+
+	s.Run("ok_stale_unverified_holder_released", func() {
+		held := s.factory.NewUser(
+			factory.UserAuthID(s.factory.NewAuth(factory.AuthCreatedAt(stale)).ID),
+			factory.UserUsername("abandoned.handle"),
+		)
+		s.mocks.email.EXPECT().SendVerification(gomock.Any(), gomock.Any())
+
+		_, err := signup("Abandoned.Handle")
+		s.Require().NoError(err)
+
+		exists, err := models.Auths.Query(
+			models.SelectWhere.Auths.ID.EQ(held.AuthID),
+		).Exists(context.Background(), bob.NewDB(s.container.DB))
+		s.Require().NoError(err)
+		s.Require().False(exists)
+	})
+
+	s.Run("err_recent_unverified_holder_kept", func() {
+		s.factory.NewUser(factory.UserUsername("pending.handle"))
+		s.mocks.email.EXPECT().SendVerification(gomock.Any(), gomock.Any()).Times(0)
+
+		_, err := signup("pending.handle")
+		expected := rpc.Error(connect.CodeAlreadyExists, v1.Error_ERROR_USERNAME_TAKEN)
+		s.Require().Equal(expected.Error(), err.Error())
+	})
+
+	s.Run("err_stale_verified_holder_kept", func() {
+		s.factory.NewUser(
+			factory.UserAuthID(s.factory.NewAuth(factory.AuthCreatedAt(stale), factory.AuthEmailVerified()).ID),
+			factory.UserUsername("veteran.handle"),
+		)
+		s.mocks.email.EXPECT().SendVerification(gomock.Any(), gomock.Any()).Times(0)
+
+		_, err := signup("veteran.handle")
+		expected := rpc.Error(connect.CodeAlreadyExists, v1.Error_ERROR_USERNAME_TAKEN)
+		s.Require().Equal(expected.Error(), err.Error())
+	})
+}
+
 func (s *authSuite) TestLogin() {
 	type expected struct {
 		err error

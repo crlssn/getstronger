@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"connectrpc.com/connect"
 	"go.uber.org/zap"
@@ -47,6 +48,9 @@ func (h *userHandler) GetUser(ctx context.Context, req *connect.Request[apiv1.Ge
 		// Only the account holder gets the email address: the auth relation is
 		// what puts it on the response, so it is left unloaded for everyone else.
 		opts = append(opts, repo.GetUserLoadAuth())
+	} else {
+		// An unverified signup may be squatting a name it has no claim to.
+		opts = append(opts, repo.GetUserVerified())
 	}
 
 	user, err := h.repo.GetUser(ctx, opts...)
@@ -81,6 +85,7 @@ func (h *userHandler) SearchUsers(ctx context.Context, req *connect.Request[apiv
 	users, err := h.repo.ListUsers(
 		ctx,
 		repo.ListUsersWithLimit(limit+1),
+		repo.ListUsersVerified(),
 		repo.ListUsersWithNameMatching(query),
 		repo.ListUsersWithPageToken(query, req.Msg.GetPagination().GetPageToken()),
 	)
@@ -221,7 +226,14 @@ func (h *userHandler) UpdateUserUsername(ctx context.Context, req *connect.Reque
 		return nil, rpc.Error(connect.CodeAlreadyExists, apiv1.Error_ERROR_USERNAME_TAKEN)
 	}
 
-	if err := h.repo.UpdateUser(ctx, userID, repo.UpdateUserUsername(req.Msg.GetUsername())); err != nil {
+	if err := h.repo.NewTx(ctx, func(tx *repo.Repo) error {
+		cutoff := time.Now().Add(-account.UnverifiedSignupLifetime)
+		if err := tx.ReleaseAbandonedUsername(ctx, req.Msg.GetUsername(), cutoff); err != nil {
+			return fmt.Errorf("release abandoned username: %w", err)
+		}
+
+		return tx.UpdateUser(ctx, userID, repo.UpdateUserUsername(req.Msg.GetUsername()))
+	}); err != nil {
 		if errors.Is(err, account.ErrUsernameTaken) {
 			log.Warn("Username already taken")
 			return nil, rpc.Error(connect.CodeAlreadyExists, apiv1.Error_ERROR_USERNAME_TAKEN)

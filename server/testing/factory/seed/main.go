@@ -302,6 +302,7 @@ func seedActiveRuns(f *factory.Factory, active *models.User) {
 
 func seedJaneDoe(exec bob.Executor, f *factory.Factory, active *models.User) *models.User {
 	jane := f.NewUser(
+		factory.UserAuthID(f.NewAuth(factory.AuthEmailVerified()).ID),
 		factory.UserName("Jane Doe"),
 		factory.UserUsername("janedoe"),
 		factory.UserWeightUnit(weightunit.Pounds),
