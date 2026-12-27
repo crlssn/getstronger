@@ -1,8 +1,12 @@
 package v1_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
+	"io/fs"
 	"log"
 	"testing"
 	"time"
@@ -16,6 +20,7 @@ import (
 
 	"github.com/stephenafamo/bob"
 
+	"github.com/crlssn/getstronger/server/distanceunit"
 	"github.com/crlssn/getstronger/server/gen/models"
 	apiv1 "github.com/crlssn/getstronger/server/gen/proto/api/v1"
 	"github.com/crlssn/getstronger/server/gen/proto/api/v1/apiv1connect"
@@ -26,6 +31,7 @@ import (
 	"github.com/crlssn/getstronger/server/testing/container"
 	"github.com/crlssn/getstronger/server/testing/factory"
 	"github.com/crlssn/getstronger/server/training"
+	"github.com/crlssn/getstronger/server/weightunit"
 	"github.com/crlssn/getstronger/server/xcontext"
 )
 
@@ -1430,4 +1436,110 @@ func (s *workoutSuite) TestCreateWorkoutWithoutSets() {
 	workout, err := s.repo.GetWorkout(context.Background(), repo.GetWorkoutWithID(nativeUUID(res.Msg.GetWorkoutId())))
 	s.Require().NoError(err)
 	s.Require().Equal(training.QuickWorkoutName, workout.Name)
+}
+
+func (s *workoutSuite) TestExportTrainingHistory() {
+	user := s.factory.NewUser(
+		factory.UserWeightUnit(weightunit.Pounds),
+		factory.UserDistanceUnit(distanceunit.Miles),
+	)
+	kept := s.factory.NewExercise(factory.ExerciseUserID(user.ID), factory.ExerciseTitle("Bench Press"))
+	// Retired from the library, but still what those sets were of.
+	retired := s.factory.NewExercise(
+		factory.ExerciseUserID(user.ID),
+		factory.ExerciseTitle("Row Erg"),
+		factory.ExerciseDeleted(),
+	)
+
+	// More sessions than any page of a list holds, saved newest first so the
+	// order of the file cannot come from the order of the rows.
+	const sessions = 120
+	oldest := time.Date(2025, time.January, 1, 8, 0, 0, 0, time.UTC)
+	for day := sessions - 1; day >= 0; day-- {
+		startedAt := oldest.AddDate(0, 0, day)
+		workout := s.factory.NewWorkout(
+			factory.WorkoutUserID(user.ID),
+			factory.WorkoutStartedAt(startedAt),
+			factory.WorkoutFinishedAt(startedAt.Add(time.Hour)),
+		)
+		s.factory.NewSetBatch(
+			[]factory.SetOpt{
+				factory.SetUserID(user.ID), factory.SetWorkoutID(workout.ID), factory.SetExerciseID(kept.ID),
+				factory.SetPosition(1), factory.SetWeight(45.36), factory.SetReps(2),
+			},
+			[]factory.SetOpt{
+				factory.SetUserID(user.ID), factory.SetWorkoutID(workout.ID), factory.SetExerciseID(kept.ID),
+				factory.SetPosition(0), factory.SetWeight(45.36), factory.SetReps(1),
+			},
+			[]factory.SetOpt{
+				factory.SetUserID(user.ID), factory.SetWorkoutID(workout.ID), factory.SetExerciseID(retired.ID),
+				factory.SetDistance(1.61), factory.SetDurationSeconds(400),
+			},
+		)
+	}
+
+	other := s.factory.NewUser()
+	theirs := s.factory.NewWorkout(factory.WorkoutUserID(other.ID), factory.WorkoutName("Somebody else's session"))
+	s.factory.NewSet(factory.SetUserID(other.ID), factory.SetWorkoutID(theirs.ID))
+
+	sets := s.exportedSets(user.ID)
+
+	s.Require().Len(sets, sessions*3)
+	for i, set := range sets {
+		s.Require().NotEqual("Somebody else's session", set.Workout)
+		s.Require().Equal(oldest.AddDate(0, 0, i/3), set.StartedAt)
+		s.Require().Equal("lb", set.WeightUnit)
+		s.Require().Equal("mi", set.DistanceUnit)
+	}
+	s.Require().Equal([]string{"Bench Press", "Bench Press", "Row Erg"}, []string{sets[0].Exercise, sets[1].Exercise, sets[2].Exercise})
+	s.Require().Equal([]int{1, 2, 1}, []int{sets[0].Set, sets[1].Set, sets[2].Set})
+	s.Require().Equal([]int{1, 2}, []int{sets[0].Reps, sets[1].Reps})
+	s.Require().InDelta(100, sets[0].Weight, 0)
+	s.Require().InDelta(1, sets[2].Distance, 0)
+}
+
+func (s *workoutSuite) TestExportTrainingHistoryWithoutWorkouts() {
+	s.Require().Empty(s.exportedSets(s.factory.NewUser().ID))
+}
+
+func (s *workoutSuite) TestExportTrainingHistoryOfAnUnknownUser() {
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	ctx = xcontext.WithUserID(ctx, uuid.Must(uuid.NewV4()))
+
+	_, err := s.handler.ExportTrainingHistory(ctx, connect.NewRequest(&apiv1.ExportTrainingHistoryRequest{}))
+	s.Require().Equal(connect.CodeInternal, connect.CodeOf(err))
+}
+
+type exportedSet struct {
+	Workout      string    `json:"workout"`
+	StartedAt    time.Time `json:"startedAt"`
+	Exercise     string    `json:"exercise"`
+	Set          int       `json:"set"`
+	Reps         int       `json:"reps"`
+	Weight       float64   `json:"weight"`
+	WeightUnit   string    `json:"weightUnit"`
+	Distance     float64   `json:"distance"`
+	DistanceUnit string    `json:"distanceUnit"`
+}
+
+// exportedSets asks for the user's export and reads the sets back out of it.
+func (s *workoutSuite) exportedSets(userID uuid.UUID) []exportedSet {
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	ctx = xcontext.WithUserID(ctx, userID)
+
+	res, err := s.handler.ExportTrainingHistory(ctx, connect.NewRequest(&apiv1.ExportTrainingHistoryRequest{}))
+	s.Require().NoError(err)
+
+	archive := res.Msg.GetArchive()
+	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	s.Require().NoError(err)
+	content, err := fs.ReadFile(reader, "training-history.json")
+	s.Require().NoError(err)
+
+	var document struct {
+		Sets []exportedSet `json:"sets"`
+	}
+	s.Require().NoError(json.Unmarshal(content, &document))
+
+	return document.Sets
 }

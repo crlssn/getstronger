@@ -960,6 +960,88 @@ func (x *GetPaceReferenceResponse) GetRecordingJson() string {
 	return ""
 }
 
+type ExportTrainingHistoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExportTrainingHistoryRequest) Reset() {
+	*x = ExportTrainingHistoryRequest{}
+	mi := &file_api_v1_workout_service_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExportTrainingHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExportTrainingHistoryRequest) ProtoMessage() {}
+
+func (x *ExportTrainingHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_workout_service_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExportTrainingHistoryRequest.ProtoReflect.Descriptor instead.
+func (*ExportTrainingHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{18}
+}
+
+type ExportTrainingHistoryResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A zip holding the same sets twice: as CSV for a spreadsheet and as JSON for
+	// another app. Weights and distances are in the units the athlete trains in.
+	Archive       []byte `protobuf:"bytes,1,opt,name=archive,proto3" json:"archive,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExportTrainingHistoryResponse) Reset() {
+	*x = ExportTrainingHistoryResponse{}
+	mi := &file_api_v1_workout_service_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExportTrainingHistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExportTrainingHistoryResponse) ProtoMessage() {}
+
+func (x *ExportTrainingHistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_workout_service_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExportTrainingHistoryResponse.ProtoReflect.Descriptor instead.
+func (*ExportTrainingHistoryResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ExportTrainingHistoryResponse) GetArchive() []byte {
+	if x != nil {
+		return x.Archive
+	}
+	return nil
+}
+
 type Workout struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -992,7 +1074,7 @@ type Workout struct {
 
 func (x *Workout) Reset() {
 	*x = Workout{}
-	mi := &file_api_v1_workout_service_proto_msgTypes[18]
+	mi := &file_api_v1_workout_service_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1004,7 +1086,7 @@ func (x *Workout) String() string {
 func (*Workout) ProtoMessage() {}
 
 func (x *Workout) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_workout_service_proto_msgTypes[18]
+	mi := &file_api_v1_workout_service_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1017,7 +1099,7 @@ func (x *Workout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Workout.ProtoReflect.Descriptor instead.
 func (*Workout) Descriptor() ([]byte, []int) {
-	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{18}
+	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Workout) GetId() string {
@@ -1148,7 +1230,7 @@ type WorkoutGroup struct {
 
 func (x *WorkoutGroup) Reset() {
 	*x = WorkoutGroup{}
-	mi := &file_api_v1_workout_service_proto_msgTypes[19]
+	mi := &file_api_v1_workout_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1160,7 +1242,7 @@ func (x *WorkoutGroup) String() string {
 func (*WorkoutGroup) ProtoMessage() {}
 
 func (x *WorkoutGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_workout_service_proto_msgTypes[19]
+	mi := &file_api_v1_workout_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1173,7 +1255,7 @@ func (x *WorkoutGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkoutGroup.ProtoReflect.Descriptor instead.
 func (*WorkoutGroup) Descriptor() ([]byte, []int) {
-	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{19}
+	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *WorkoutGroup) GetId() string {
@@ -1256,7 +1338,7 @@ type WorkoutGroupExercise struct {
 
 func (x *WorkoutGroupExercise) Reset() {
 	*x = WorkoutGroupExercise{}
-	mi := &file_api_v1_workout_service_proto_msgTypes[20]
+	mi := &file_api_v1_workout_service_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1268,7 +1350,7 @@ func (x *WorkoutGroupExercise) String() string {
 func (*WorkoutGroupExercise) ProtoMessage() {}
 
 func (x *WorkoutGroupExercise) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_workout_service_proto_msgTypes[20]
+	mi := &file_api_v1_workout_service_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1281,7 +1363,7 @@ func (x *WorkoutGroupExercise) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkoutGroupExercise.ProtoReflect.Descriptor instead.
 func (*WorkoutGroupExercise) Descriptor() ([]byte, []int) {
-	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{20}
+	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *WorkoutGroupExercise) GetExercise() *Exercise {
@@ -1317,7 +1399,7 @@ type WorkoutComment struct {
 
 func (x *WorkoutComment) Reset() {
 	*x = WorkoutComment{}
-	mi := &file_api_v1_workout_service_proto_msgTypes[21]
+	mi := &file_api_v1_workout_service_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1329,7 +1411,7 @@ func (x *WorkoutComment) String() string {
 func (*WorkoutComment) ProtoMessage() {}
 
 func (x *WorkoutComment) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_workout_service_proto_msgTypes[21]
+	mi := &file_api_v1_workout_service_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1342,7 +1424,7 @@ func (x *WorkoutComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkoutComment.ProtoReflect.Descriptor instead.
 func (*WorkoutComment) Descriptor() ([]byte, []int) {
-	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{21}
+	return file_api_v1_workout_service_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *WorkoutComment) GetId() string {
@@ -1438,7 +1520,10 @@ const file_api_v1_workout_service_proto_rawDesc = "" +
 	"routine_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\troutineId\x12=\n" +
 	"\treference\x18\x02 \x01(\x0e2\x15.api.v1.PaceReferenceB\b\xbaH\x05\x82\x01\x02\x10\x01R\treference\"A\n" +
 	"\x18GetPaceReferenceResponse\x12%\n" +
-	"\x0erecording_json\x18\x01 \x01(\tR\rrecordingJson\"\xdc\x04\n" +
+	"\x0erecording_json\x18\x01 \x01(\tR\rrecordingJson\"\x1e\n" +
+	"\x1cExportTrainingHistoryRequest\"9\n" +
+	"\x1dExportTrainingHistoryResponse\x12\x18\n" +
+	"\aarchive\x18\x01 \x01(\fR\aarchive\"\xdc\x04\n" +
 	"\aWorkout\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dR\x04name\x12(\n" +
@@ -1485,7 +1570,7 @@ const file_api_v1_workout_service_proto_rawDesc = "" +
 	"\rPaceReference\x12\x1e\n" +
 	"\x1aPACE_REFERENCE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PACE_REFERENCE_PREVIOUS\x10\x01\x12\x17\n" +
-	"\x13PACE_REFERENCE_BEST\x10\x022\xd1\x05\n" +
+	"\x13PACE_REFERENCE_BEST\x10\x022\xb9\x06\n" +
 	"\x0eWorkoutService\x12N\n" +
 	"\rCreateWorkout\x12\x1c.api.v1.CreateWorkoutRequest\x1a\x1d.api.v1.CreateWorkoutResponse\"\x00\x12E\n" +
 	"\n" +
@@ -1496,7 +1581,8 @@ const file_api_v1_workout_service_proto_rawDesc = "" +
 	"\vLikeWorkout\x12\x1a.api.v1.LikeWorkoutRequest\x1a\x1b.api.v1.LikeWorkoutResponse\"\x00\x12N\n" +
 	"\rUnlikeWorkout\x12\x1c.api.v1.UnlikeWorkoutRequest\x1a\x1d.api.v1.UnlikeWorkoutResponse\"\x00\x12N\n" +
 	"\rUpdateWorkout\x12\x1c.api.v1.UpdateWorkoutRequest\x1a\x1d.api.v1.UpdateWorkoutResponse\"\x00\x12W\n" +
-	"\x10GetPaceReference\x12\x1f.api.v1.GetPaceReferenceRequest\x1a .api.v1.GetPaceReferenceResponse\"\x00B\x97\x01\n" +
+	"\x10GetPaceReference\x12\x1f.api.v1.GetPaceReferenceRequest\x1a .api.v1.GetPaceReferenceResponse\"\x00\x12f\n" +
+	"\x15ExportTrainingHistory\x12$.api.v1.ExportTrainingHistoryRequest\x1a%.api.v1.ExportTrainingHistoryResponse\"\x00B\x97\x01\n" +
 	"\n" +
 	"com.api.v1B\x13WorkoutServiceProtoP\x01Z;github.com/crlssn/getstronger/server/gen/proto/api/v1;apiv1\xa2\x02\x03AXX\xaa\x02\x06Api.V1\xca\x02\x06Api\\V1\xe2\x02\x12Api\\V1\\GPBMetadata\xea\x02\aApi::V1b\x06proto3"
 
@@ -1513,66 +1599,68 @@ func file_api_v1_workout_service_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_workout_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_api_v1_workout_service_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_api_v1_workout_service_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_api_v1_workout_service_proto_goTypes = []any{
-	(PaceReference)(0),               // 0: api.v1.PaceReference
-	(*CreateWorkoutRequest)(nil),     // 1: api.v1.CreateWorkoutRequest
-	(*CreateWorkoutResponse)(nil),    // 2: api.v1.CreateWorkoutResponse
-	(*ListWorkoutsRequest)(nil),      // 3: api.v1.ListWorkoutsRequest
-	(*ListWorkoutsResponse)(nil),     // 4: api.v1.ListWorkoutsResponse
-	(*GetWorkoutRequest)(nil),        // 5: api.v1.GetWorkoutRequest
-	(*GetWorkoutResponse)(nil),       // 6: api.v1.GetWorkoutResponse
-	(*DeleteWorkoutRequest)(nil),     // 7: api.v1.DeleteWorkoutRequest
-	(*DeleteWorkoutResponse)(nil),    // 8: api.v1.DeleteWorkoutResponse
-	(*PostCommentRequest)(nil),       // 9: api.v1.PostCommentRequest
-	(*PostCommentResponse)(nil),      // 10: api.v1.PostCommentResponse
-	(*LikeWorkoutRequest)(nil),       // 11: api.v1.LikeWorkoutRequest
-	(*LikeWorkoutResponse)(nil),      // 12: api.v1.LikeWorkoutResponse
-	(*UnlikeWorkoutRequest)(nil),     // 13: api.v1.UnlikeWorkoutRequest
-	(*UnlikeWorkoutResponse)(nil),    // 14: api.v1.UnlikeWorkoutResponse
-	(*UpdateWorkoutRequest)(nil),     // 15: api.v1.UpdateWorkoutRequest
-	(*UpdateWorkoutResponse)(nil),    // 16: api.v1.UpdateWorkoutResponse
-	(*GetPaceReferenceRequest)(nil),  // 17: api.v1.GetPaceReferenceRequest
-	(*GetPaceReferenceResponse)(nil), // 18: api.v1.GetPaceReferenceResponse
-	(*Workout)(nil),                  // 19: api.v1.Workout
-	(*WorkoutGroup)(nil),             // 20: api.v1.WorkoutGroup
-	(*WorkoutGroupExercise)(nil),     // 21: api.v1.WorkoutGroupExercise
-	(*WorkoutComment)(nil),           // 22: api.v1.WorkoutComment
-	(*ExerciseSets)(nil),             // 23: api.v1.ExerciseSets
-	(*timestamppb.Timestamp)(nil),    // 24: google.protobuf.Timestamp
-	(*PaginationRequest)(nil),        // 25: api.v1.PaginationRequest
-	(*PaginationResponse)(nil),       // 26: api.v1.PaginationResponse
-	(*User)(nil),                     // 27: api.v1.User
-	(RoutineGroupMode)(0),            // 28: api.v1.RoutineGroupMode
-	(RoutineGroupRole)(0),            // 29: api.v1.RoutineGroupRole
-	(*Exercise)(nil),                 // 30: api.v1.Exercise
-	(*Set)(nil),                      // 31: api.v1.Set
+	(PaceReference)(0),                    // 0: api.v1.PaceReference
+	(*CreateWorkoutRequest)(nil),          // 1: api.v1.CreateWorkoutRequest
+	(*CreateWorkoutResponse)(nil),         // 2: api.v1.CreateWorkoutResponse
+	(*ListWorkoutsRequest)(nil),           // 3: api.v1.ListWorkoutsRequest
+	(*ListWorkoutsResponse)(nil),          // 4: api.v1.ListWorkoutsResponse
+	(*GetWorkoutRequest)(nil),             // 5: api.v1.GetWorkoutRequest
+	(*GetWorkoutResponse)(nil),            // 6: api.v1.GetWorkoutResponse
+	(*DeleteWorkoutRequest)(nil),          // 7: api.v1.DeleteWorkoutRequest
+	(*DeleteWorkoutResponse)(nil),         // 8: api.v1.DeleteWorkoutResponse
+	(*PostCommentRequest)(nil),            // 9: api.v1.PostCommentRequest
+	(*PostCommentResponse)(nil),           // 10: api.v1.PostCommentResponse
+	(*LikeWorkoutRequest)(nil),            // 11: api.v1.LikeWorkoutRequest
+	(*LikeWorkoutResponse)(nil),           // 12: api.v1.LikeWorkoutResponse
+	(*UnlikeWorkoutRequest)(nil),          // 13: api.v1.UnlikeWorkoutRequest
+	(*UnlikeWorkoutResponse)(nil),         // 14: api.v1.UnlikeWorkoutResponse
+	(*UpdateWorkoutRequest)(nil),          // 15: api.v1.UpdateWorkoutRequest
+	(*UpdateWorkoutResponse)(nil),         // 16: api.v1.UpdateWorkoutResponse
+	(*GetPaceReferenceRequest)(nil),       // 17: api.v1.GetPaceReferenceRequest
+	(*GetPaceReferenceResponse)(nil),      // 18: api.v1.GetPaceReferenceResponse
+	(*ExportTrainingHistoryRequest)(nil),  // 19: api.v1.ExportTrainingHistoryRequest
+	(*ExportTrainingHistoryResponse)(nil), // 20: api.v1.ExportTrainingHistoryResponse
+	(*Workout)(nil),                       // 21: api.v1.Workout
+	(*WorkoutGroup)(nil),                  // 22: api.v1.WorkoutGroup
+	(*WorkoutGroupExercise)(nil),          // 23: api.v1.WorkoutGroupExercise
+	(*WorkoutComment)(nil),                // 24: api.v1.WorkoutComment
+	(*ExerciseSets)(nil),                  // 25: api.v1.ExerciseSets
+	(*timestamppb.Timestamp)(nil),         // 26: google.protobuf.Timestamp
+	(*PaginationRequest)(nil),             // 27: api.v1.PaginationRequest
+	(*PaginationResponse)(nil),            // 28: api.v1.PaginationResponse
+	(*User)(nil),                          // 29: api.v1.User
+	(RoutineGroupMode)(0),                 // 30: api.v1.RoutineGroupMode
+	(RoutineGroupRole)(0),                 // 31: api.v1.RoutineGroupRole
+	(*Exercise)(nil),                      // 32: api.v1.Exercise
+	(*Set)(nil),                           // 33: api.v1.Set
 }
 var file_api_v1_workout_service_proto_depIdxs = []int32{
-	23, // 0: api.v1.CreateWorkoutRequest.exercise_sets:type_name -> api.v1.ExerciseSets
-	24, // 1: api.v1.CreateWorkoutRequest.started_at:type_name -> google.protobuf.Timestamp
-	24, // 2: api.v1.CreateWorkoutRequest.finished_at:type_name -> google.protobuf.Timestamp
-	20, // 3: api.v1.CreateWorkoutRequest.groups:type_name -> api.v1.WorkoutGroup
-	25, // 4: api.v1.ListWorkoutsRequest.pagination:type_name -> api.v1.PaginationRequest
-	19, // 5: api.v1.ListWorkoutsResponse.workouts:type_name -> api.v1.Workout
-	26, // 6: api.v1.ListWorkoutsResponse.pagination:type_name -> api.v1.PaginationResponse
-	19, // 7: api.v1.GetWorkoutResponse.workout:type_name -> api.v1.Workout
-	22, // 8: api.v1.PostCommentResponse.comment:type_name -> api.v1.WorkoutComment
-	19, // 9: api.v1.UpdateWorkoutRequest.workout:type_name -> api.v1.Workout
+	25, // 0: api.v1.CreateWorkoutRequest.exercise_sets:type_name -> api.v1.ExerciseSets
+	26, // 1: api.v1.CreateWorkoutRequest.started_at:type_name -> google.protobuf.Timestamp
+	26, // 2: api.v1.CreateWorkoutRequest.finished_at:type_name -> google.protobuf.Timestamp
+	22, // 3: api.v1.CreateWorkoutRequest.groups:type_name -> api.v1.WorkoutGroup
+	27, // 4: api.v1.ListWorkoutsRequest.pagination:type_name -> api.v1.PaginationRequest
+	21, // 5: api.v1.ListWorkoutsResponse.workouts:type_name -> api.v1.Workout
+	28, // 6: api.v1.ListWorkoutsResponse.pagination:type_name -> api.v1.PaginationResponse
+	21, // 7: api.v1.GetWorkoutResponse.workout:type_name -> api.v1.Workout
+	24, // 8: api.v1.PostCommentResponse.comment:type_name -> api.v1.WorkoutComment
+	21, // 9: api.v1.UpdateWorkoutRequest.workout:type_name -> api.v1.Workout
 	0,  // 10: api.v1.GetPaceReferenceRequest.reference:type_name -> api.v1.PaceReference
-	27, // 11: api.v1.Workout.user:type_name -> api.v1.User
-	23, // 12: api.v1.Workout.exercise_sets:type_name -> api.v1.ExerciseSets
-	22, // 13: api.v1.Workout.comments:type_name -> api.v1.WorkoutComment
-	24, // 14: api.v1.Workout.started_at:type_name -> google.protobuf.Timestamp
-	24, // 15: api.v1.Workout.finished_at:type_name -> google.protobuf.Timestamp
-	20, // 16: api.v1.Workout.groups:type_name -> api.v1.WorkoutGroup
-	28, // 17: api.v1.WorkoutGroup.mode:type_name -> api.v1.RoutineGroupMode
-	21, // 18: api.v1.WorkoutGroup.exercises:type_name -> api.v1.WorkoutGroupExercise
-	29, // 19: api.v1.WorkoutGroup.role:type_name -> api.v1.RoutineGroupRole
-	30, // 20: api.v1.WorkoutGroupExercise.exercise:type_name -> api.v1.Exercise
-	31, // 21: api.v1.WorkoutGroupExercise.sets:type_name -> api.v1.Set
-	27, // 22: api.v1.WorkoutComment.user:type_name -> api.v1.User
-	24, // 23: api.v1.WorkoutComment.created_at:type_name -> google.protobuf.Timestamp
+	29, // 11: api.v1.Workout.user:type_name -> api.v1.User
+	25, // 12: api.v1.Workout.exercise_sets:type_name -> api.v1.ExerciseSets
+	24, // 13: api.v1.Workout.comments:type_name -> api.v1.WorkoutComment
+	26, // 14: api.v1.Workout.started_at:type_name -> google.protobuf.Timestamp
+	26, // 15: api.v1.Workout.finished_at:type_name -> google.protobuf.Timestamp
+	22, // 16: api.v1.Workout.groups:type_name -> api.v1.WorkoutGroup
+	30, // 17: api.v1.WorkoutGroup.mode:type_name -> api.v1.RoutineGroupMode
+	23, // 18: api.v1.WorkoutGroup.exercises:type_name -> api.v1.WorkoutGroupExercise
+	31, // 19: api.v1.WorkoutGroup.role:type_name -> api.v1.RoutineGroupRole
+	32, // 20: api.v1.WorkoutGroupExercise.exercise:type_name -> api.v1.Exercise
+	33, // 21: api.v1.WorkoutGroupExercise.sets:type_name -> api.v1.Set
+	29, // 22: api.v1.WorkoutComment.user:type_name -> api.v1.User
+	26, // 23: api.v1.WorkoutComment.created_at:type_name -> google.protobuf.Timestamp
 	1,  // 24: api.v1.WorkoutService.CreateWorkout:input_type -> api.v1.CreateWorkoutRequest
 	5,  // 25: api.v1.WorkoutService.GetWorkout:input_type -> api.v1.GetWorkoutRequest
 	3,  // 26: api.v1.WorkoutService.ListWorkouts:input_type -> api.v1.ListWorkoutsRequest
@@ -1582,17 +1670,19 @@ var file_api_v1_workout_service_proto_depIdxs = []int32{
 	13, // 30: api.v1.WorkoutService.UnlikeWorkout:input_type -> api.v1.UnlikeWorkoutRequest
 	15, // 31: api.v1.WorkoutService.UpdateWorkout:input_type -> api.v1.UpdateWorkoutRequest
 	17, // 32: api.v1.WorkoutService.GetPaceReference:input_type -> api.v1.GetPaceReferenceRequest
-	2,  // 33: api.v1.WorkoutService.CreateWorkout:output_type -> api.v1.CreateWorkoutResponse
-	6,  // 34: api.v1.WorkoutService.GetWorkout:output_type -> api.v1.GetWorkoutResponse
-	4,  // 35: api.v1.WorkoutService.ListWorkouts:output_type -> api.v1.ListWorkoutsResponse
-	8,  // 36: api.v1.WorkoutService.DeleteWorkout:output_type -> api.v1.DeleteWorkoutResponse
-	10, // 37: api.v1.WorkoutService.PostComment:output_type -> api.v1.PostCommentResponse
-	12, // 38: api.v1.WorkoutService.LikeWorkout:output_type -> api.v1.LikeWorkoutResponse
-	14, // 39: api.v1.WorkoutService.UnlikeWorkout:output_type -> api.v1.UnlikeWorkoutResponse
-	16, // 40: api.v1.WorkoutService.UpdateWorkout:output_type -> api.v1.UpdateWorkoutResponse
-	18, // 41: api.v1.WorkoutService.GetPaceReference:output_type -> api.v1.GetPaceReferenceResponse
-	33, // [33:42] is the sub-list for method output_type
-	24, // [24:33] is the sub-list for method input_type
+	19, // 33: api.v1.WorkoutService.ExportTrainingHistory:input_type -> api.v1.ExportTrainingHistoryRequest
+	2,  // 34: api.v1.WorkoutService.CreateWorkout:output_type -> api.v1.CreateWorkoutResponse
+	6,  // 35: api.v1.WorkoutService.GetWorkout:output_type -> api.v1.GetWorkoutResponse
+	4,  // 36: api.v1.WorkoutService.ListWorkouts:output_type -> api.v1.ListWorkoutsResponse
+	8,  // 37: api.v1.WorkoutService.DeleteWorkout:output_type -> api.v1.DeleteWorkoutResponse
+	10, // 38: api.v1.WorkoutService.PostComment:output_type -> api.v1.PostCommentResponse
+	12, // 39: api.v1.WorkoutService.LikeWorkout:output_type -> api.v1.LikeWorkoutResponse
+	14, // 40: api.v1.WorkoutService.UnlikeWorkout:output_type -> api.v1.UnlikeWorkoutResponse
+	16, // 41: api.v1.WorkoutService.UpdateWorkout:output_type -> api.v1.UpdateWorkoutResponse
+	18, // 42: api.v1.WorkoutService.GetPaceReference:output_type -> api.v1.GetPaceReferenceResponse
+	20, // 43: api.v1.WorkoutService.ExportTrainingHistory:output_type -> api.v1.ExportTrainingHistoryResponse
+	34, // [34:44] is the sub-list for method output_type
+	24, // [24:34] is the sub-list for method input_type
 	24, // [24:24] is the sub-list for extension type_name
 	24, // [24:24] is the sub-list for extension extendee
 	0,  // [0:24] is the sub-list for field type_name
@@ -1611,7 +1701,7 @@ func file_api_v1_workout_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_workout_service_proto_rawDesc), len(file_api_v1_workout_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   22,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
