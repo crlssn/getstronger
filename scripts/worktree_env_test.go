@@ -88,6 +88,19 @@ func TestWorktreeGetsItsOwnPortsAndContainers(t *testing.T) {
 	require.Contains(t, readFile(t, filepath.Join(tree, ".claude/launch.json")), fmt.Sprintf(`"port": %d`, base+3))
 }
 
+// CORS here allows credentials, so an origin beyond the web app's own is one
+// that can read back an athlete's access token.
+func TestWorktreeBackendTrustsOnlyItsOwnWebOrigin(t *testing.T) {
+	main := newCheckout(t)
+	tree := addWorktree(t, main, "feature-a")
+
+	result := runEnv(t, tree, nil)
+
+	require.Equal(t, 0, result.exitCode, result.output)
+	webPort := slotBase + readSlot(t, tree)*slotWidth + 3
+	require.Contains(t, readFile(t, filepath.Join(tree, ".env")), fmt.Sprintf("CORS_ALLOWED_ORIGIN=http://localhost:%d\n", webPort))
+}
+
 // node_modules is seeded from the main checkout as a warm cache for the install
 // that follows, not as an answer: what that checkout last installed is not what
 // this branch's lockfiles name.
@@ -486,7 +499,7 @@ func newCheckout(t *testing.T) string {
 	git(t, dir, "config", "user.email", "worktree@example.test")
 	git(t, dir, "config", "user.name", "Worktree Test")
 
-	write(t, dir, ".env.example", "DB_PORT=5433\nSERVER_PORT=8080\nSSE_PORT=8081\nCORS_ALLOWED_ORIGIN=http://localhost:5173\nMAILHOG_SMTP_PORT=1025\nSCW_SCREENSHOTS_BUCKET_NAME=getstronger.screenshots\n")
+	write(t, dir, ".env.example", "DB_PORT=5433\nSERVER_PORT=8080\nCORS_ALLOWED_ORIGIN=http://localhost:5173\nMAILHOG_SMTP_PORT=1025\nSCW_SCREENSHOTS_BUCKET_NAME=getstronger.screenshots\n")
 	write(t, dir, "web/.env.example", "VITE_API_URL=http://localhost:8080\n")
 	write(t, dir, ".claude/launch.json.example", `{"configurations": [{"port": 5173}]}`+"\n")
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".claude/worktrees"), 0o755))

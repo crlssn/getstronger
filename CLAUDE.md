@@ -40,7 +40,7 @@ worktree. The local stack is not shared, so set it up before running anything.
   out from it, so the new workspace starts from up-to-date code.
 - Run `mise run worktree:env` once per worktree before the first build, test, or
   server start. It assigns this worktree its own database container, database
-  port, backend port, SSE port, web port, MailHog ports, end-to-end test ports,
+  port, backend port, web port, MailHog ports, end-to-end test ports,
   and Playwright report ports, and records them in `.env`, `web/.env`,
   `mise.local.toml`, and `.claude/launch.json` (rendered from the tracked
   `.claude/launch.json.example`, so the browser preview starts on this

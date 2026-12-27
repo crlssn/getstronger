@@ -10,7 +10,6 @@ const repositoryRoot = fileURLToPath(new URL('..', import.meta.url))
 // 'mise run worktree:env'.
 const webPort = process.env.E2E_WEB_PORT ?? '15173'
 const serverPort = process.env.E2E_SERVER_PORT ?? '18180'
-const ssePort = process.env.E2E_SSE_PORT ?? '18181'
 const localBaseURL = `http://localhost:${webPort}`
 const localBackendURL = `http://localhost:${serverPort}`
 const baseURL = process.env.E2E_BASE_URL ?? localBaseURL
@@ -91,7 +90,6 @@ export default defineConfig({
             SERVER_CERT_PATH: '',
             SERVER_KEY_PATH: '',
             SERVER_PORT: serverPort,
-            SSE_PORT: ssePort,
           },
           // Never reuse a server: it may belong to another worktree, which
           // would silently run these tests against different code.

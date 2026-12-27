@@ -10,7 +10,6 @@ const repositoryRoot = fileURLToPath(new URL('..', import.meta.url))
 // server. Ports are per worktree; see 'mise run worktree:env'.
 const webPort = process.env.SCREENSHOT_WEB_PORT ?? '15273'
 const serverPort = process.env.SCREENSHOT_SERVER_PORT ?? '18280'
-const ssePort = process.env.SCREENSHOT_SSE_PORT ?? '18281'
 const baseURL = `http://localhost:${webPort}`
 const backendURL = `http://localhost:${serverPort}`
 
@@ -58,7 +57,6 @@ export default defineConfig({
         SERVER_CERT_PATH: '',
         SERVER_KEY_PATH: '',
         SERVER_PORT: serverPort,
-        SSE_PORT: ssePort,
       },
       // Never reuse a server: it may belong to another worktree, which would
       // silently screenshot different code.

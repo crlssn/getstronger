@@ -172,7 +172,7 @@ mise run mobile:sync
 
 The WebView loads the bundled assets, so it has no dev-server proxy: syncs build against the production API by default, and `VITE_API_URL` overrides it, e.g. `VITE_API_URL=http://10.0.2.2:8080 mise run mobile:sync` for a local backend reachable from the Android emulator.
 
-Native builds route unary API calls through Capacitor's native HTTP layer, so they bypass CORS and keep the refresh-token cookie in the platform's cookie jar. Server-streaming calls (the unread-notification stream) still run through the WebView's `fetch`, which means the backend's `CORS_ALLOWED_ORIGIN` must include the native origins `capacitor://localhost` (iOS) and `http://localhost` (Android). Without them the app still works; unread counts then update through polling alone.
+Native builds route API calls through Capacitor's native HTTP layer, so they bypass CORS and keep the refresh-token cookie in the platform's cookie jar. The backend's `CORS_ALLOWED_ORIGIN` therefore names the web app's origin alone: CORS here allows credentials, so listing `http://localhost` would let any page served from it read back an access token.
 
 ### A physical device against a local backend
 

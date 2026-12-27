@@ -45,20 +45,6 @@ describe('nativeFetch', () => {
     await expect(res.text()).resolves.toBe(JSON.stringify({ accessToken: 'token' }))
   })
 
-  test('keeps streaming requests on the webview fetch', async () => {
-    const streamed = new Response('stream')
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(streamed)
-
-    const res = await nativeFetch('https://api.example.com/api.v1.NotificationService/Unread', {
-      headers: { 'content-type': 'application/connect+json' },
-      method: 'POST',
-    })
-
-    expect(res).toBe(streamed)
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
-    expect(request).not.toHaveBeenCalled()
-  })
-
   test('passes error statuses and string bodies through untouched', async () => {
     request.mockResolvedValue({
       data: JSON.stringify({ code: 'unauthenticated', message: 'expired' }),
