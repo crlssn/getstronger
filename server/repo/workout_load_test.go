@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"github.com/gofrs/uuid/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
@@ -92,6 +93,34 @@ func (s *repoSuite) TestListWorkoutsLoadsEachRelationOnce() {
 		s.Require().Len(workout.Comments, 1)
 		s.Require().Len(workout.Likes, 1)
 	}
+}
+
+// Leaving the recording out names the columns to read, so this checks every
+// other field and the joined user still arrive.
+func (s *repoSuite) TestListWorkoutsWithoutRecordingKeepsTheRest() {
+	ctx := context.Background()
+	workout := s.factory.NewWorkout(factory.WorkoutRecordingJSON(`{"points":[]}`))
+
+	whole, err := s.repo.ListWorkouts(
+		ctx,
+		repo.ListWorkoutsWithIDs([]uuid.UUID{workout.ID}),
+		repo.ListWorkoutsLoadUser(),
+	)
+	s.Require().NoError(err)
+	s.Require().Len(whole, 1)
+	s.Require().NotNil(whole[0].User)
+	s.Require().JSONEq(`{"points":[]}`, whole[0].RecordingJSON)
+
+	without, err := s.repo.ListWorkouts(
+		ctx,
+		repo.ListWorkoutsWithIDs([]uuid.UUID{workout.ID}),
+		repo.ListWorkoutsLoadUser(),
+		repo.ListWorkoutsWithoutRecording(),
+	)
+	s.Require().NoError(err)
+
+	whole[0].RecordingJSON = ""
+	s.Require().Equal(whole, without)
 }
 
 // countingRepo opens a second handle on the suite's database whose statements

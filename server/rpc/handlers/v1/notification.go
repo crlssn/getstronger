@@ -72,6 +72,7 @@ func (h *notificationHandler) ListNotifications(ctx context.Context, req *connec
 		ctx,
 		repo.ListWorkoutsWithIDs(workoutIDs),
 		repo.ListWorkoutsLoadUser(),
+		repo.ListWorkoutsWithoutRecording(),
 	)
 	if err != nil {
 		log.Error("List notification workouts", zap.Error(err))
