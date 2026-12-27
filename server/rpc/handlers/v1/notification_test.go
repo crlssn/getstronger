@@ -164,6 +164,50 @@ func (s *notificationSuite) TestListNotificationsRendersARep() {
 	s.Require().Nil(repped.GetUserFollowed())
 }
 
+// A notification names its workout and draws no route, and a recording can be
+// megabytes, so the page leaves it out.
+func (s *notificationSuite) TestListNotificationsLeavesOutTheRecording() {
+	owner := s.testFactory.NewUser()
+	actor := s.testFactory.NewUser()
+	workout := s.testFactory.NewWorkout(
+		factory.WorkoutUserID(owner.ID),
+		factory.WorkoutRecordingJSON(`{"points":[]}`),
+	)
+	for _, nType := range []notification.Type{notification.TypeWorkoutLike, notification.TypeWorkoutComment} {
+		s.testFactory.NewNotification(
+			factory.NotificationUserID(owner.ID),
+			factory.NotificationType(nType),
+			factory.NotificationPayload(notification.Payload{ActorID: actor.ID, WorkoutID: workout.ID}),
+		)
+	}
+
+	ctx := xcontext.WithUserID(context.Background(), owner.ID)
+	ctx = xcontext.WithLogger(ctx, zap.NewExample())
+	res, err := s.handler.ListNotifications(ctx, connect.NewRequest(&apiv1.ListNotificationsRequest{
+		Pagination: &apiv1.PaginationRequest{PageLimit: 100},
+	}))
+	s.Require().NoError(err)
+
+	var named []*apiv1.Workout
+	for _, n := range res.Msg.GetNotifications() {
+		if like := n.GetWorkoutLike(); like != nil {
+			named = append(named, like.GetWorkout())
+		}
+		if comment := n.GetWorkoutComment(); comment != nil {
+			named = append(named, comment.GetWorkout())
+		}
+	}
+
+	s.Require().Len(named, 2)
+	for _, got := range named {
+		s.Require().Equal(workout.ID.String(), got.GetId())
+		s.Require().Equal(workout.Name, got.GetName())
+		s.Require().Equal(owner.ID.String(), got.GetUser().GetId())
+		s.Require().Equal(owner.Username, got.GetUser().GetUsername())
+		s.Require().Empty(got.GetRecordingJson())
+	}
+}
+
 func (s *notificationSuite) TestListNotifications() {
 	type expected struct {
 		err error
