@@ -2,7 +2,10 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+vi.mock('@/native/saveFile', () => ({ clearSavedFiles: vi.fn(() => Promise.resolve()) }))
+
 import { logoutUnauthenticatedUser } from '@/http/unauthenticated'
+import { clearSavedFiles } from '@/native/saveFile'
 import { WeightUnit } from '@/proto/api/v1/shared_pb'
 import { setNavigator } from '@/router/navigation'
 import { clearAccountState, startAccountSession } from '@/stores/accountState'
@@ -45,6 +48,7 @@ describe('clearAccountState', () => {
     expect(useMutationQueueStore.getState().pending).toEqual([])
     expect(useWorkoutStore.getState().workouts).toEqual({})
     expect(localStorage.getItem(`${disposableCachePrefix}user-1:UserService.GetUser:{}`)).toBeNull()
+    expect(clearSavedFiles).toHaveBeenCalled()
   })
 })
 

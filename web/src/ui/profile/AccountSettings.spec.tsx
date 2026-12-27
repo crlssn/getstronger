@@ -8,15 +8,19 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 vi.mock('@/http/requests', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/http/requests')>()),
   deleteAccount: vi.fn(),
+  exportTrainingHistory: vi.fn(),
   getCurrentUser: vi.fn(),
   resetPassword: vi.fn(),
   updateUserName: vi.fn(),
   updateUserUsername: vi.fn(),
 }))
 
+vi.mock('@/native/saveFile', () => ({ clearSavedFiles: vi.fn(), saveFile: vi.fn() }))
+
 import { Code, ConnectError } from '@connectrpc/connect'
 
 import * as requests from '@/http/requests'
+import { saveFile } from '@/native/saveFile'
 import {
   DeleteAccountResponseSchema,
   ResetPasswordResponseSchema,
@@ -26,6 +30,7 @@ import {
   UpdateUserNameResponseSchema,
   UpdateUserUsernameResponseSchema,
 } from '@/proto/api/v1/user_service_pb'
+import { ExportTrainingHistoryResponseSchema } from '@/proto/api/v1/workout_service_pb'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toasts'
 import { renderWithProviders } from '@/ui/testing'
@@ -33,10 +38,12 @@ import { AccountSettings } from './AccountSettings'
 
 const mocked = {
   deleteAccount: vi.mocked(requests.deleteAccount),
+  exportTrainingHistory: vi.mocked(requests.exportTrainingHistory),
   getCurrentUser: vi.mocked(requests.getCurrentUser),
   resetPassword: vi.mocked(requests.resetPassword),
   updateUserName: vi.mocked(requests.updateUserName),
   updateUserUsername: vi.mocked(requests.updateUserUsername),
+  saveFile: vi.mocked(saveFile),
 }
 
 const me = 'user-me'
@@ -216,6 +223,73 @@ describe('AccountSettings', () => {
 
       expect(await screen.findByRole('alert')).toBeInTheDocument()
       expect(useToastStore.getState().toast).toBeNull()
+    })
+  })
+
+  describe('the training history', () => {
+    const archive = new Uint8Array([80, 75])
+
+    beforeEach(() => {
+      mocked.exportTrainingHistory.mockResolvedValue(
+        create(ExportTrainingHistoryResponseSchema, { archive }),
+      )
+    })
+
+    const press = async () =>
+      userEvent.click(await screen.findByRole('button', { name: 'Export training history' }))
+
+    test('saves the archive under a name that says when it was made', async () => {
+      render()
+      await press()
+
+      await waitFor(() =>
+        expect(mocked.saveFile).toHaveBeenCalledWith({
+          name: expect.stringMatching(/^training-history-\d{4}-\d{2}-\d{2}\.zip$/) as string,
+          type: 'application/zip',
+          content: archive,
+        }),
+      )
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    // Years of sets take a moment, and a second tap would ask for them twice.
+    test('cannot be asked for twice while it is being prepared', async () => {
+      let answer = () => {}
+      mocked.exportTrainingHistory.mockReturnValue(
+        new Promise((resolve) => {
+          answer = () => resolve(create(ExportTrainingHistoryResponseSchema, { archive }))
+        }),
+      )
+      render()
+      await press()
+
+      expect(screen.getByRole('button', { name: 'Preparing export…' })).toBeDisabled()
+
+      answer()
+      expect(await screen.findByRole('button', { name: 'Export training history' })).toBeEnabled()
+    })
+
+    test('says so on the row when the server cannot export it', async () => {
+      mocked.exportTrainingHistory.mockResolvedValue(undefined)
+      render()
+      await press()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not export your training history',
+      )
+      expect(mocked.saveFile).not.toHaveBeenCalled()
+    })
+
+    test('says so on the row when the file cannot be saved', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      mocked.saveFile.mockRejectedValue(new Error('disk full'))
+      render()
+      await press()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not export your training history',
+      )
+      expect(screen.getByRole('button', { name: 'Export training history' })).toBeEnabled()
     })
   })
 

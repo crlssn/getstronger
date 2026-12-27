@@ -98,6 +98,7 @@ const cases: Array<[string, () => Promise<unknown>]> = [
   ['workout.postComment', () => requests.postWorkoutComment('w1', 'nice')],
   ['workout.likeWorkout', () => requests.likeWorkout('w1')],
   ['workout.unlikeWorkout', () => requests.unlikeWorkout('w1')],
+  ['workout.exportTrainingHistory', () => requests.exportTrainingHistory()],
   ['workout.getPaceReference', () => requests.getPaceReference('r1', PaceReference.PREVIOUS)],
 
   ['user.getUser', () => requests.getUser('u1')],

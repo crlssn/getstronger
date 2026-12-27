@@ -873,7 +873,7 @@ export const en = {
     paceTonesBest: 'Best session',
     paceTonesBestBody: 'Against your fastest recording',
     account: 'Account',
-    accountBody: 'Your details, password and deletion',
+    accountBody: 'Your details, password, data and deletion',
     accountIntro: 'Who you are on this account, and how to leave it.',
     details: 'Your details',
     emailAddress: 'Email address',
@@ -882,6 +882,12 @@ export const en = {
     passwordBody: 'We email a link to {email}. Opening it is where a new password is chosen.',
     passwordLinkFailed: 'Could not send the reset link. Please try again.',
     detailsFailed: 'Could not save your details. Please try again.',
+    data: 'Your data',
+    exportBody:
+      'Every set you have logged, in a zip with a CSV file for spreadsheets and a JSON file for other apps.',
+    exportHistory: 'Export training history',
+    exporting: 'Preparing export…',
+    exportFailed: 'Could not export your training history. Please try again.',
     nothingToSave: 'Change a field to save it',
   },
   streak: {
@@ -1885,7 +1891,7 @@ export const sv = {
     paceTonesBest: 'Bästa passet',
     paceTonesBestBody: 'Jämför med ditt snabbaste pass',
     account: 'Konto',
-    accountBody: 'Dina uppgifter, ditt lösenord och hur du tar bort kontot',
+    accountBody: 'Dina uppgifter, ditt lösenord, din data och hur du tar bort kontot',
     accountIntro: 'Uppgifterna som hör till kontot, och hur du tar bort det.',
     details: 'Dina uppgifter',
     emailAddress: 'E-postadress',
@@ -1894,6 +1900,12 @@ export const sv = {
     passwordBody: 'Vi mejlar en länk till {email}. Där väljer du ett nytt lösenord.',
     passwordLinkFailed: 'Det gick inte att skicka återställningslänken. Försök igen.',
     detailsFailed: 'Det gick inte att spara dina uppgifter. Försök igen.',
+    data: 'Din data',
+    exportBody:
+      'Alla set du har loggat, i en zip-fil med en CSV-fil för kalkylark och en JSON-fil för andra appar.',
+    exportHistory: 'Exportera träningshistorik',
+    exporting: 'Förbereder export…',
+    exportFailed: 'Det gick inte att exportera din träningshistorik. Försök igen.',
     nothingToSave: 'Ändra ett fält för att spara',
   },
   streak: {

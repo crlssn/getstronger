@@ -84,6 +84,8 @@ import {
   type CreateWorkoutResponse,
   DeleteWorkoutRequestSchema,
   type DeleteWorkoutResponse,
+  ExportTrainingHistoryRequestSchema,
+  type ExportTrainingHistoryResponse,
   GetPaceReferenceRequestSchema,
   type GetPaceReferenceResponse,
   GetWorkoutRequestSchema,
@@ -537,6 +539,11 @@ export const getPaceReference = async (
     reference: reference,
   })
   return tryCatch(() => workoutClient.getPaceReference(req), { ignoreErrors: true })
+}
+
+export const exportTrainingHistory = async (): Promise<ExportTrainingHistoryResponse | void> => {
+  const req = create(ExportTrainingHistoryRequestSchema, {})
+  return tryCatch(() => workoutClient.exportTrainingHistory(req))
 }
 
 export const listFeedItems = async (

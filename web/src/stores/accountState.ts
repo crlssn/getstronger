@@ -3,6 +3,7 @@ import type { AccessToken } from '@/types/auth'
 import { jwtDecode } from 'jwt-decode'
 
 import { clearOfflineCache } from '@/http/offlineCache'
+import { clearSavedFiles } from '@/native/saveFile'
 import { useAuthStore } from '@/stores/auth'
 import { useDashboardStore } from '@/stores/dashboard'
 import { useEmailVerificationStore } from '@/stores/emailVerification'
@@ -27,6 +28,7 @@ export const clearAccountState = () => {
   useEmailVerificationStore.getState().clear()
   usePreferencesStore.getState().reset()
   clearOfflineCache()
+  void clearSavedFiles()
   useAuthStore.getState().logout()
 }
 

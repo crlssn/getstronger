@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+
 import { allowRuntimeErrors, expect, logIn, resetSeedData, test } from './fixtures'
 
 test.beforeAll(resetSeedData)
@@ -393,6 +395,26 @@ test.describe('settings', () => {
     await page.goto('/profile')
     await expect(page.getByRole('heading', { name: 'Alexandra Morgan' })).toBeVisible()
     await expect(page.getByText('@alexandra · Edit profile', { exact: true })).toBeVisible()
+  })
+
+  // The file is built by the server from everything on the account, so what is
+  // read back here is a seeded set that came all the way from the database.
+  test('exports the training history as a file with every set in it', async ({ page }) => {
+    await page.goto('/settings/account')
+
+    const downloading = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Export training history' }).click()
+    const download = await downloading
+
+    expect(download.suggestedFilename()).toMatch(/^training-history-\d{4}-\d{2}-\d{2}\.zip$/)
+    const csv = execFileSync('unzip', ['-p', await download.path(), 'training-history.csv'], {
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+    })
+    const [header, ...sets] = csv.trimEnd().split('\n')
+    expect(header).toContain('exercise,set,reps,weight,weightUnit,distance,distanceUnit')
+    expect(sets.length).toBeGreaterThan(0)
+    expect(sets[0]).toContain(',kg,')
   })
 
   // A settings row has no save button, so a refused change has to put the
