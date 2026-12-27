@@ -1029,6 +1029,16 @@ func ListWorkoutsLoadSets() ListWorkoutsOpt {
 	}
 }
 
+// ListWorkoutsWithoutRecording leaves each workout's recording unread. One can
+// be megabytes, so a caller that only names workouts should ask for this.
+func ListWorkoutsWithoutRecording() ListWorkoutsOpt {
+	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
+		return []bob.Mod[*dialect.SelectQuery]{
+			sm.Columns(models.Workouts.Columns.Except(models.Workouts.Columns.RecordingJSON.Name())),
+		}, nil
+	}
+}
+
 func ListWorkoutsWithUserIDs(userIDs ...uuid.UUID) ListWorkoutsOpt {
 	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
 		return []bob.Mod[*dialect.SelectQuery]{

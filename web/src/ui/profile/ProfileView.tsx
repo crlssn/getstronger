@@ -170,8 +170,6 @@ export const ProfileView = () => {
 
         <section className={styles.statsStrip} aria-label={t('profile.trainingSummary')}>
           <article>
-            {/* The lifetime total, not recentWorkouts.length — that list is a
-                three-workout preview. */}
             <strong>{formatNumber(dashboard?.workoutCount ?? 0)}</strong>
             <small>{t('profile.workouts')}</small>
           </article>

@@ -770,18 +770,22 @@ func (x *GetDashboardRequest) GetPreferredRoutineId() string {
 }
 
 type GetDashboardResponse struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	NextRoutine      *Routine               `protobuf:"bytes,1,opt,name=next_routine,json=nextRoutine,proto3" json:"next_routine,omitempty"`
-	Routines         []*Routine             `protobuf:"bytes,2,rep,name=routines,proto3" json:"routines,omitempty"`
-	WorkoutsThisWeek int32                  `protobuf:"varint,3,opt,name=workouts_this_week,json=workoutsThisWeek,proto3" json:"workouts_this_week,omitempty"`
-	VolumeThisWeek   float64                `protobuf:"fixed64,4,opt,name=volume_this_week,json=volumeThisWeek,proto3" json:"volume_this_week,omitempty"`
-	PersonalBests    []*ExerciseSet         `protobuf:"bytes,5,rep,name=personal_bests,json=personalBests,proto3" json:"personal_bests,omitempty"`
-	// A preview of the log, not all of it: clients that want a lifetime figure
-	// read workout_count.
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	NextRoutine *Routine               `protobuf:"bytes,1,opt,name=next_routine,json=nextRoutine,proto3" json:"next_routine,omitempty"`
+	Routines    []*Routine             `protobuf:"bytes,2,rep,name=routines,proto3" json:"routines,omitempty"`
+	// Always zero: no screen reads it.
+	//
+	// Deprecated: Marked as deprecated in api/v1/routine_service.proto.
+	WorkoutsThisWeek int32          `protobuf:"varint,3,opt,name=workouts_this_week,json=workoutsThisWeek,proto3" json:"workouts_this_week,omitempty"`
+	VolumeThisWeek   float64        `protobuf:"fixed64,4,opt,name=volume_this_week,json=volumeThisWeek,proto3" json:"volume_this_week,omitempty"`
+	PersonalBests    []*ExerciseSet `protobuf:"bytes,5,rep,name=personal_bests,json=personalBests,proto3" json:"personal_bests,omitempty"`
+	// Always empty: no screen reads it. List workouts with ListWorkouts, and
+	// read a lifetime figure off workout_count.
+	//
+	// Deprecated: Marked as deprecated in api/v1/routine_service.proto.
 	RecentWorkouts []*Workout `protobuf:"bytes,6,rep,name=recent_workouts,json=recentWorkouts,proto3" json:"recent_workouts,omitempty"`
 	ActivePlan     *Plan      `protobuf:"bytes,7,opt,name=active_plan,json=activePlan,proto3" json:"active_plan,omitempty"`
-	// Every workout the athlete has ever logged, counted in the database rather
-	// than measured off recent_workouts.
+	// Every workout the athlete has ever logged.
 	WorkoutCount int32 `protobuf:"varint,8,opt,name=workout_count,json=workoutCount,proto3" json:"workout_count,omitempty"`
 	// Kilometres covered this week: the unit every set is stored in, whatever
 	// unit it was entered in.
@@ -834,6 +838,7 @@ func (x *GetDashboardResponse) GetRoutines() []*Routine {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in api/v1/routine_service.proto.
 func (x *GetDashboardResponse) GetWorkoutsThisWeek() int32 {
 	if x != nil {
 		return x.WorkoutsThisWeek
@@ -855,6 +860,7 @@ func (x *GetDashboardResponse) GetPersonalBests() []*ExerciseSet {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in api/v1/routine_service.proto.
 func (x *GetDashboardResponse) GetRecentWorkouts() []*Workout {
 	if x != nil {
 		return x.RecentWorkouts
@@ -1989,14 +1995,14 @@ const file_api_v1_routine_service_proto_rawDesc = "" +
 	"\fexercise_ids\x18\x02 \x03(\tB\x11\xbaH\x0e\x92\x01\v\b\x01\x10d\"\x05r\x03\xb0\x01\x01R\vexerciseIds\"\x1d\n" +
 	"\x1bUpdateExerciseOrderResponse\"T\n" +
 	"\x13GetDashboardRequest\x12=\n" +
-	"\x14preferred_routine_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x12preferredRoutineId\"\xc7\x03\n" +
+	"\x14preferred_routine_id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x12preferredRoutineId\"\xcf\x03\n" +
 	"\x14GetDashboardResponse\x122\n" +
 	"\fnext_routine\x18\x01 \x01(\v2\x0f.api.v1.RoutineR\vnextRoutine\x12+\n" +
-	"\broutines\x18\x02 \x03(\v2\x0f.api.v1.RoutineR\broutines\x12,\n" +
-	"\x12workouts_this_week\x18\x03 \x01(\x05R\x10workoutsThisWeek\x12(\n" +
+	"\broutines\x18\x02 \x03(\v2\x0f.api.v1.RoutineR\broutines\x120\n" +
+	"\x12workouts_this_week\x18\x03 \x01(\x05B\x02\x18\x01R\x10workoutsThisWeek\x12(\n" +
 	"\x10volume_this_week\x18\x04 \x01(\x01R\x0evolumeThisWeek\x12:\n" +
-	"\x0epersonal_bests\x18\x05 \x03(\v2\x13.api.v1.ExerciseSetR\rpersonalBests\x128\n" +
-	"\x0frecent_workouts\x18\x06 \x03(\v2\x0f.api.v1.WorkoutR\x0erecentWorkouts\x12-\n" +
+	"\x0epersonal_bests\x18\x05 \x03(\v2\x13.api.v1.ExerciseSetR\rpersonalBests\x12<\n" +
+	"\x0frecent_workouts\x18\x06 \x03(\v2\x0f.api.v1.WorkoutB\x02\x18\x01R\x0erecentWorkouts\x12-\n" +
 	"\vactive_plan\x18\a \x01(\v2\f.api.v1.PlanR\n" +
 	"activePlan\x12#\n" +
 	"\rworkout_count\x18\b \x01(\x05R\fworkoutCount\x12,\n" +

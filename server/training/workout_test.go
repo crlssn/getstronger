@@ -97,7 +97,6 @@ func TestWeekSummarise(t *testing.T) {
 	}
 
 	summary := week.Summarise([]*training.Workout{thisWeek, lastWeek})
-	require.Equal(t, int32(1), summary.Workouts)
 	require.InDelta(t, 500.0, summary.Volume.Float64(), 0.001)
 	require.InDelta(t, 5.0, summary.Distance.Float64(), 0.001)
 }

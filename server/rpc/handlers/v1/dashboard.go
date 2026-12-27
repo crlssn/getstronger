@@ -28,15 +28,12 @@ type dashboardSources interface {
 	CountWorkouts(ctx context.Context, userID uuid.UUID) (int64, error)
 }
 
-const (
-	dashboardListLimit = 50
-	recentWorkoutLimit = 3
-)
+const dashboardListLimit = 50
 
 // dashboard is the one screen that spans the whole training context, so it is
 // the one place that coordinates several collaborators: it asks the plan what
-// is next, the week how much has been lifted, and the log what was done
-// recently.
+// is next, the week how much has been lifted, and the log how many workouts
+// there have ever been.
 type dashboard struct {
 	sources dashboardSources
 }
@@ -73,8 +70,7 @@ func (d *dashboard) GetDashboard(ctx context.Context, req *connect.Request[apiv1
 	workouts, err := d.sources.ListWorkouts(
 		ctx,
 		repo.ListWorkoutsLoadSets(),
-		repo.ListWorkoutsLoadUser(),
-		repo.ListWorkoutsLoadLikes(),
+		repo.ListWorkoutsWithoutRecording(),
 		repo.ListWorkoutsWithLimit(dashboardListLimit),
 		repo.ListWorkoutsWithUserIDs(userID),
 		repo.ListWorkoutsWithPageToken(nil),
@@ -103,10 +99,8 @@ func (d *dashboard) GetDashboard(ctx context.Context, req *connect.Request[apiv1
 	return connect.NewResponse(&apiv1.GetDashboardResponse{
 		NextRoutine:      nextRoutineOf(nextRoutine),
 		Routines:         parser.RoutineSlice(routines),
-		WorkoutsThisWeek: thisWeek.Workouts,
 		VolumeThisWeek:   thisWeek.Volume.Float64(),
 		PersonalBests:    parser.ExerciseSetSlice(personalBests),
-		RecentWorkouts:   parser.WorkoutSlice(recentOf(workouts), personalBests, userID),
 		ActivePlan:       parser.Plan(activePlan),
 		WorkoutCount:     safe.Int32FromInt64(workoutCount),
 		DistanceThisWeek: thisWeek.Distance.Float64(),
@@ -121,13 +115,4 @@ func nextRoutineOf(routine *training.Routine) *apiv1.Routine {
 	}
 
 	return parser.Routine(routine)
-}
-
-// recentOf is the tail of the log the dashboard shows.
-func recentOf(workouts []*training.Workout) []*training.Workout {
-	if len(workouts) > recentWorkoutLimit {
-		return workouts[:recentWorkoutLimit]
-	}
-
-	return workouts
 }
