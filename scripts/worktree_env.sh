@@ -291,7 +291,7 @@ nothing will use again: 'mise run worktree:prune' lists them and
     # Read the claims again before taking it. A claim the first read missed
     # looks exactly like a free slot, and only a second read tells the two
     # apart: the port probe cannot, since a claimed worktree that is not
-    # running has all fourteen of its ports free.
+    # running has all of its ports free.
     merge_claims
     if ! is_claimed "$candidate_slot"; then
       slot="$candidate_slot"
@@ -304,18 +304,17 @@ fi
 'mise run worktree:env' is probably running; try again once it is done."
 
 base=$((SLOT_BASE + slot * SLOT_WIDTH))
+# Offsets 2, 6 and 11 are unused: closing the gaps would move the ports existing
+# worktrees' containers already publish.
 db_port=$((base + 0))
 server_port=$((base + 1))
-sse_port=$((base + 2))
 web_port=$((base + 3))
 e2e_web_port=$((base + 4))
 e2e_server_port=$((base + 5))
-e2e_sse_port=$((base + 6))
 mailhog_smtp_port=$((base + 7))
 mailhog_http_port=$((base + 8))
 screenshot_web_port=$((base + 9))
 screenshot_server_port=$((base + 10))
-screenshot_sse_port=$((base + 11))
 playwright_report_port=$((base + 12))
 playwright_ui_port=$((base + 13))
 
@@ -336,10 +335,8 @@ MAILHOG_HTTP_PORT = "$mailhog_http_port"
 WEB_DEV_PORT = "$web_port"
 E2E_WEB_PORT = "$e2e_web_port"
 E2E_SERVER_PORT = "$e2e_server_port"
-E2E_SSE_PORT = "$e2e_sse_port"
 SCREENSHOT_WEB_PORT = "$screenshot_web_port"
 SCREENSHOT_SERVER_PORT = "$screenshot_server_port"
-SCREENSHOT_SSE_PORT = "$screenshot_sse_port"
 PLAYWRIGHT_REPORT_PORT = "$playwright_report_port"
 PLAYWRIGHT_UI_PORT = "$playwright_ui_port"
 TOML
@@ -353,10 +350,7 @@ carry_env "$main_root/.env" "$root/.env"
 
 set_env "$root/.env" DB_PORT "$db_port"
 set_env "$root/.env" SERVER_PORT "$server_port"
-set_env "$root/.env" SSE_PORT "$sse_port"
-# The capacitor origins keep the native apps' streaming calls working against
-# a worktree backend; see the native mobile apps section in the README.
-set_env "$root/.env" CORS_ALLOWED_ORIGIN "http://localhost:$web_port,capacitor://localhost,http://localhost"
+set_env "$root/.env" CORS_ALLOWED_ORIGIN "http://localhost:$web_port"
 # The backend reads .env rather than the mise environment, so it needs its own
 # copy of the port this worktree's MailHog publishes.
 set_env "$root/.env" MAILHOG_SMTP_PORT "$mailhog_smtp_port"
@@ -403,7 +397,6 @@ cat <<SUMMARY
 
   database      $db_port (container $db_container)
   backend       $server_port
-  sse           $sse_port
   web           http://localhost:$web_port
   mailhog       http://localhost:$mailhog_http_port
   e2e web       $e2e_web_port

@@ -10,16 +10,6 @@ import { CapacitorHttp } from '@capacitor/core'
 export const nativeFetch: typeof globalThis.fetch = async (input, init) => {
   const headers = new Headers(init?.headers)
 
-  // The native HTTP layer buffers complete responses, but server streaming
-  // needs the incremental body that only the WebView's fetch can deliver.
-  // Streaming calls authenticate with the Authorization header rather than
-  // cookies, so they lose nothing by staying on fetch; they do require the
-  // native origins to be listed in the backend's CORS_ALLOWED_ORIGIN.
-  const contentType = headers.get('content-type') ?? ''
-  if (contentType.startsWith('application/connect')) {
-    return fetch(input, init)
-  }
-
   if (init?.signal?.aborted) {
     throw new DOMException('The operation was aborted.', 'AbortError')
   }

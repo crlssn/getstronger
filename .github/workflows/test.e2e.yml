@@ -83,7 +83,6 @@ jobs:
       JWT_ACCESS_TOKEN_KEY: e2e-access-key
       JWT_REFRESH_TOKEN_KEY: e2e-refresh-key
       SERVER_PORT: 8080
-      SSE_PORT: 8081
       USER_EMAIL: active@getstronger.test
       USER_NAME: Alex Morgan
       USER_PASSWORD: password123

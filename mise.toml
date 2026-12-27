@@ -69,10 +69,8 @@ MAILHOG_HTTP_PORT = { default = "8025" }
 WEB_DEV_PORT = { default = "5173" }
 E2E_WEB_PORT = { default = "15173" }
 E2E_SERVER_PORT = { default = "18180" }
-E2E_SSE_PORT = { default = "18181" }
 SCREENSHOT_WEB_PORT = { default = "15273" }
 SCREENSHOT_SERVER_PORT = { default = "18280" }
-SCREENSHOT_SSE_PORT = { default = "18281" }
 # Playwright's report and UI servers take no port of their own, so every
 # worktree would serve them on the same one. The slot block has room to spare.
 PLAYWRIGHT_REPORT_PORT = { default = "9323" }
