@@ -93,15 +93,15 @@ message GetDashboardRequest {
 message GetDashboardResponse {
   Routine next_routine = 1;
   repeated Routine routines = 2;
-  int32 workouts_this_week = 3;
+  // Always zero: no screen reads it.
+  int32 workouts_this_week = 3 [deprecated = true];
   double volume_this_week = 4;
   repeated ExerciseSet personal_bests = 5;
-  // A preview of the log, not all of it: clients that want a lifetime figure
-  // read workout_count.
-  repeated Workout recent_workouts = 6;
+  // Always empty: no screen reads it. List workouts with ListWorkouts, and
+  // read a lifetime figure off workout_count.
+  repeated Workout recent_workouts = 6 [deprecated = true];
   Plan active_plan = 7;
-  // Every workout the athlete has ever logged, counted in the database rather
-  // than measured off recent_workouts.
+  // Every workout the athlete has ever logged.
   int32 workout_count = 8;
   // Kilometres covered this week: the unit every set is stored in, whatever
   // unit it was entered in.

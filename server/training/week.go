@@ -25,9 +25,8 @@ func (w Week) Start() time.Time {
 	return w.start
 }
 
-// Summarise counts the workouts finished within the week and the tonnage and
-// ground they added up to, ignoring any workout that finished before the week
-// began.
+// Summarise is the tonnage and ground the workouts finished within the week
+// added up to, ignoring any workout that finished before the week began.
 func (w Week) Summarise(workouts []*Workout) WeekSummary {
 	var summary WeekSummary
 	for _, workout := range workouts {
@@ -35,7 +34,6 @@ func (w Week) Summarise(workouts []*Workout) WeekSummary {
 			continue
 		}
 
-		summary.Workouts++
 		summary.Volume += TotalVolume(workout.Sets)
 		summary.Distance += TotalDistance(workout.Sets)
 	}
@@ -45,7 +43,6 @@ func (w Week) Summarise(workouts []*Workout) WeekSummary {
 
 // WeekSummary is how much training a week held.
 type WeekSummary struct {
-	Workouts int32
 	Volume   Volume
 	Distance Distance
 }

@@ -70,7 +70,7 @@ func (s *dashboardSuite) TestNextRoutineIsEmptyForAnAthleteWithoutRoutines() {
 	msg := s.dashboard(ctx, "")
 	s.Require().Nil(msg.GetNextRoutine())
 	s.Require().Empty(msg.GetRoutines())
-	s.Require().Zero(msg.GetWorkoutsThisWeek())
+	s.Require().Zero(msg.GetVolumeThisWeek())
 }
 
 func (s *dashboardSuite) TestNextRoutineFallsBackToThePreferenceAndThenTheFirst() {
@@ -144,10 +144,24 @@ func (s *dashboardSuite) TestThisWeekCountsOnlyWorkoutsFinishedSinceMonday() {
 	)
 
 	msg := s.dashboard(ctx, "")
-	s.Require().Equal(int32(1), msg.GetWorkoutsThisWeek())
 	s.Require().InDelta(500.0, msg.GetVolumeThisWeek(), 0.001)
 	s.Require().InDelta(3.0, msg.GetDistanceThisWeek(), 0.001)
-	s.Require().Len(msg.GetRecentWorkouts(), 2, "recent workouts are not limited to the current week")
+}
+
+// No screen reads the deprecated fields, and three recorded workouts can run to
+// megabytes, so the dashboard sends neither.
+func (s *dashboardSuite) TestDeprecatedWorkoutFieldsAreLeftEmpty() {
+	ctx, user := s.athlete()
+	s.factory.NewWorkout(
+		factory.WorkoutUserID(user.ID),
+		factory.WorkoutFinishedAt(time.Now().UTC()),
+		factory.WorkoutRecordingJSON(`{"points":[]}`),
+	)
+
+	msg := s.dashboard(ctx, "")
+	s.Require().Equal(int32(1), msg.GetWorkoutCount())
+	s.Require().Empty(msg.GetRecentWorkouts())  //nolint:staticcheck // Asserts the deprecated field stays empty.
+	s.Require().Zero(msg.GetWorkoutsThisWeek()) //nolint:staticcheck // Asserts the deprecated field stays empty.
 }
 
 func (s *dashboardSuite) TestWorkoutCountAndRecordsAreLifetimeTotals() {
@@ -157,8 +171,6 @@ func (s *dashboardSuite) TestWorkoutCountAndRecordsAreLifetimeTotals() {
 		s.factory.NewExercise(factory.ExerciseUserID(user.ID)),
 	}
 
-	// More workouts than the recent preview holds, so a count taken off that
-	// preview cannot pass for the total.
 	const logged = 5
 	for i := range logged {
 		workout := s.factory.NewWorkout(
@@ -175,7 +187,6 @@ func (s *dashboardSuite) TestWorkoutCountAndRecordsAreLifetimeTotals() {
 	}
 
 	msg := s.dashboard(ctx, "")
-	s.Require().Len(msg.GetRecentWorkouts(), 3, "the preview stays capped")
 	s.Require().Equal(int32(logged), msg.GetWorkoutCount())
 	s.Require().Len(msg.GetPersonalBests(), len(exercises), "one record per exercise, uncapped")
 }

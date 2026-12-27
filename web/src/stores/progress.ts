@@ -27,9 +27,9 @@ interface ProgressState {
   reset: () => void
 }
 
-// The progress chart's data feed. The dashboard's recentWorkouts is a
-// three-item preview for the home screen, so charting a quarter or a year
-// needs its own walk through the workout history.
+// The progress chart's data feed. The dashboard carries only the week's totals,
+// so charting a quarter or a year needs its own walk through the workout
+// history.
 export const useProgressStore = create<ProgressState>()((set, get) => {
   const refresh = async () => {
     const { userId } = useAuthStore.getState()
