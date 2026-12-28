@@ -13,6 +13,7 @@ import (
 
 	apiv1 "github.com/crlssn/getstronger/server/gen/proto/api/v1"
 	"github.com/crlssn/getstronger/server/repo"
+	"github.com/crlssn/getstronger/server/rpc"
 	"github.com/crlssn/getstronger/server/rpc/parser"
 	"github.com/crlssn/getstronger/server/training"
 	"github.com/crlssn/getstronger/server/xcontext"
@@ -46,8 +47,7 @@ func (h *routineLibrary) CreateRoutine(ctx context.Context, req *connect.Request
 		Groups:      groups,
 	})
 	if err != nil {
-		log.Error("Create routine", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Create routine", err)
 	}
 
 	log.Info("Routine created")
@@ -77,14 +77,12 @@ func (h *routineLibrary) GetRoutine(ctx context.Context, req *connect.Request[ap
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
 
-		log.Error("Get routine by ID", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get routine by ID", err)
 	}
 
 	groups, err := h.repo.ListRoutineGroups(ctx, routine.ID)
 	if err != nil {
-		log.Error("List groups for routine", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List groups for routine", err)
 	}
 
 	log.Info("Routine returned")
@@ -118,8 +116,7 @@ func (h *routineLibrary) UpdateRoutine(ctx context.Context, req *connect.Request
 		repo.ListExercisesWithUserID(userID),
 	)
 	if err != nil {
-		log.Error("List exercises for routine update", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List exercises for routine update", err)
 	}
 
 	routineExercises, err := training.ResolveRoutineExercises(exercises, update.exerciseIDs)
@@ -144,8 +141,7 @@ func (h *routineLibrary) UpdateRoutine(ctx context.Context, req *connect.Request
 
 		return nil
 	}); err != nil {
-		log.Error("Update routine", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Update routine", err)
 	}
 
 	updated, err := h.updatedRoutine(ctx, log, routineID)
@@ -194,8 +190,7 @@ func (h *routineLibrary) routineToUpdate(
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Get routine for update", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get routine for update", err)
 	}
 
 	return routine, nil
@@ -211,14 +206,12 @@ func (h *routineLibrary) updatedRoutine(
 		repo.GetRoutineWithExercises(),
 	)
 	if err != nil {
-		log.Error("Get routine after update", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get routine after update", err)
 	}
 
 	groups, err := h.repo.ListRoutineGroups(ctx, routine.ID)
 	if err != nil {
-		log.Error("List groups for updated routine", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List groups for updated routine", err)
 	}
 
 	return parser.RoutineWithGroups(routine, groups), nil
@@ -314,8 +307,7 @@ func (h *routineLibrary) DeleteRoutine(ctx context.Context, req *connect.Request
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Find routine for deletion", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Find routine for deletion", err)
 	}
 
 	if routine.UserID != userID {
@@ -324,8 +316,7 @@ func (h *routineLibrary) DeleteRoutine(ctx context.Context, req *connect.Request
 	}
 
 	if err = h.repo.SoftDeleteRoutine(ctx, routineID); err != nil {
-		log.Error("Soft delete routine", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Soft delete routine", err)
 	}
 
 	log.Info("Routine deleted")
@@ -346,16 +337,14 @@ func (h *routineLibrary) ListRoutines(ctx context.Context, req *connect.Request[
 		repo.ListRoutinesWithPageToken(req.Msg.GetPagination().GetPageToken()),
 	)
 	if err != nil {
-		log.Error("List routines", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List routines", err)
 	}
 
 	pagination, err := repo.PaginateSlice(routines, limit, func(routine *training.Routine) (time.Time, uuid.UUID) {
 		return routine.CreatedAt, routine.ID
 	})
 	if err != nil {
-		log.Error("Paginate routines", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Paginate routines", err)
 	}
 
 	log.Info("Routines listed")
@@ -392,8 +381,7 @@ func (h *routineLibrary) AddExercise(ctx context.Context, req *connect.Request[a
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Find routine for adding exercise", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Find routine for adding exercise", err)
 	}
 
 	exercise, err := h.repo.GetExercise(
@@ -407,13 +395,11 @@ func (h *routineLibrary) AddExercise(ctx context.Context, req *connect.Request[a
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Find exercise to add to routine", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Find exercise to add to routine", err)
 	}
 
 	if err = h.repo.AddExerciseToRoutine(ctx, exercise, routine); err != nil {
-		log.Error("Add exercise to routine", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Add exercise to routine", err)
 	}
 
 	log.Info("Exercise added to routine")
@@ -445,8 +431,7 @@ func (h *routineLibrary) UpdateExerciseOrder(ctx context.Context, req *connect.R
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Find routine for exercise order update", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Find routine for exercise order update", err)
 	}
 
 	if routine.UserID != userID {
@@ -460,8 +445,7 @@ func (h *routineLibrary) UpdateExerciseOrder(ctx context.Context, req *connect.R
 	}
 
 	if err = h.repo.UpdateRoutineExerciseOrder(ctx, routine.ID, exerciseIDs); err != nil {
-		log.Error("Update exercise order", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Update exercise order", err)
 	}
 
 	log.Info("Exercise order updated")

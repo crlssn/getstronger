@@ -26,10 +26,9 @@ func TestCreatedExerciseFailsWhenTheStoredExerciseCannotBeRead(t *testing.T) {
 	})
 
 	handler := &exerciseHandler{repo: repo.New(c.DB)}
-	cancelled, cancel := context.WithCancel(xcontext.WithLogger(ctx, zap.NewExample()))
-	cancel()
+	require.NoError(t, c.DB.Close())
 
-	res, err := handler.createdExercise(cancelled, uuid.Must(uuid.NewV4()), uuid.Must(uuid.NewV4()))
+	res, err := handler.createdExercise(xcontext.WithLogger(ctx, zap.NewExample()), uuid.Must(uuid.NewV4()), uuid.Must(uuid.NewV4()))
 	require.Nil(t, res)
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
 }

@@ -6,12 +6,12 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/gofrs/uuid/v5"
-	"go.uber.org/zap"
 
 	apiv1 "github.com/crlssn/getstronger/server/gen/proto/api/v1"
 	"github.com/crlssn/getstronger/server/gen/proto/api/v1/apiv1connect"
 	"github.com/crlssn/getstronger/server/notification"
 	"github.com/crlssn/getstronger/server/repo"
+	"github.com/crlssn/getstronger/server/rpc"
 	"github.com/crlssn/getstronger/server/rpc/parser"
 	"github.com/crlssn/getstronger/server/xcontext"
 )
@@ -38,16 +38,14 @@ func (h *notificationHandler) ListNotifications(ctx context.Context, req *connec
 		repo.ListNotificationsWithPageToken(req.Msg.GetPagination().GetPageToken()),
 	)
 	if err != nil {
-		log.Error("List notifications", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List notifications", err)
 	}
 
 	paginated, err := repo.PaginateSlice(notifications, limit, func(n *notification.Notification) (time.Time, uuid.UUID) {
 		return n.CreatedAt, n.ID
 	})
 	if err != nil {
-		log.Error("Paginate notifications", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Paginate notifications", err)
 	}
 
 	var actorIDs []uuid.UUID
@@ -64,8 +62,7 @@ func (h *notificationHandler) ListNotifications(ctx context.Context, req *connec
 
 	actors, err := h.repo.ListUsers(ctx, repo.ListUsersWithIDs(actorIDs))
 	if err != nil {
-		log.Error("List notification actors", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List notification actors", err)
 	}
 
 	workouts, err := h.repo.ListWorkouts(
@@ -74,8 +71,7 @@ func (h *notificationHandler) ListNotifications(ctx context.Context, req *connec
 		repo.ListWorkoutsLoadUser(),
 	)
 	if err != nil {
-		log.Error("List notification workouts", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List notification workouts", err)
 	}
 
 	return &connect.Response[apiv1.ListNotificationsResponse]{
@@ -98,8 +94,7 @@ func (h *notificationHandler) MarkNotificationsAsRead(ctx context.Context, req *
 	}
 
 	if err = h.repo.MarkNotificationsAsRead(ctx, userID, notificationID); err != nil {
-		log.Error("Mark notifications as read", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Mark notifications as read", err)
 	}
 
 	return &connect.Response[apiv1.MarkNotificationsAsReadResponse]{}, nil
@@ -123,8 +118,7 @@ func (h *notificationHandler) countUnreadNotifications(ctx context.Context, user
 	)
 	if err != nil {
 		log := xcontext.MustExtractLogger(ctx)
-		log.Error("Count notifications", zap.Error(err))
-		return 0, connect.NewError(connect.CodeInternal, nil)
+		return 0, rpc.Fail(ctx, log, "Count notifications", err)
 	}
 
 	return count, nil

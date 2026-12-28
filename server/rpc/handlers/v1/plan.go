@@ -11,6 +11,7 @@ import (
 
 	apiv1 "github.com/crlssn/getstronger/server/gen/proto/api/v1"
 	"github.com/crlssn/getstronger/server/repo"
+	"github.com/crlssn/getstronger/server/rpc"
 	"github.com/crlssn/getstronger/server/rpc/parser"
 	"github.com/crlssn/getstronger/server/training"
 	"github.com/crlssn/getstronger/server/xcontext"
@@ -54,8 +55,7 @@ func (p *planLibrary) CreatePlan(ctx context.Context, req *connect.Request[apiv1
 			log.Warn("Plan rotation rejected for creation", zap.Error(err))
 			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 		}
-		log.Error("Create plan", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Create plan", err)
 	}
 
 	return connect.NewResponse(&apiv1.CreatePlanResponse{Plan: parser.Plan(plan)}), nil
@@ -75,8 +75,7 @@ func (p *planLibrary) GetPlan(ctx context.Context, req *connect.Request[apiv1.Ge
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
-		log.Error("Get plan by ID", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get plan by ID", err)
 	}
 
 	return connect.NewResponse(&apiv1.GetPlanResponse{Plan: parser.Plan(plan)}), nil
@@ -88,8 +87,7 @@ func (p *planLibrary) ListPlans(ctx context.Context, _ *connect.Request[apiv1.Li
 
 	plans, err := p.plans.ListPlans(ctx, userID)
 	if err != nil {
-		log.Error("List plans", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List plans", err)
 	}
 
 	return connect.NewResponse(&apiv1.ListPlansResponse{Plans: parser.PlanSlice(plans)}), nil
@@ -124,8 +122,7 @@ func (p *planLibrary) UpdatePlan(ctx context.Context, req *connect.Request[apiv1
 			log.Warn("Plan rotation rejected for update", zap.Error(err))
 			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 		}
-		log.Error("Update plan", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Update plan", err)
 	}
 
 	return connect.NewResponse(&apiv1.UpdatePlanResponse{Plan: parser.Plan(plan)}), nil
@@ -144,8 +141,7 @@ func (p *planLibrary) DeletePlan(ctx context.Context, req *connect.Request[apiv1
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
-		log.Error("Delete plan", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Delete plan", err)
 	}
 
 	return connect.NewResponse(&apiv1.DeletePlanResponse{}), nil
@@ -171,8 +167,7 @@ func (p *planLibrary) SetActivePlan(ctx context.Context, req *connect.Request[ap
 			log.Warn("Plan cannot be activated", zap.Error(err))
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
-		log.Error("Set active plan", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Set active plan", err)
 	}
 
 	return connect.NewResponse(&apiv1.SetActivePlanResponse{Plan: parser.Plan(plan)}), nil
@@ -183,8 +178,7 @@ func (p *planLibrary) PauseActivePlan(ctx context.Context, _ *connect.Request[ap
 	userID := xcontext.MustExtractUserID(ctx)
 
 	if err := p.plans.PauseActivePlan(ctx, userID); err != nil {
-		log.Error("Pause active plan", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Pause active plan", err)
 	}
 
 	return connect.NewResponse(&apiv1.PauseActivePlanResponse{}), nil
@@ -210,8 +204,7 @@ func (p *planLibrary) SkipPlanRoutine(ctx context.Context, req *connect.Request[
 			log.Warn("Plan cannot be skipped", zap.Error(err))
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
-		log.Error("Skip plan routine", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Skip plan routine", err)
 	}
 
 	return connect.NewResponse(&apiv1.SkipPlanRoutineResponse{Plan: parser.Plan(plan)}), nil

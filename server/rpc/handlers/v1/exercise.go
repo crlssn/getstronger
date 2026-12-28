@@ -14,6 +14,7 @@ import (
 	apiv1 "github.com/crlssn/getstronger/server/gen/proto/api/v1"
 	"github.com/crlssn/getstronger/server/gen/proto/api/v1/apiv1connect"
 	"github.com/crlssn/getstronger/server/repo"
+	"github.com/crlssn/getstronger/server/rpc"
 	"github.com/crlssn/getstronger/server/rpc/parser"
 	"github.com/crlssn/getstronger/server/training"
 	"github.com/crlssn/getstronger/server/xcontext"
@@ -59,8 +60,7 @@ func (h *exerciseHandler) CreateExercise(ctx context.Context, req *connect.Reque
 		return h.createdExercise(ctx, exerciseID, userID)
 	}
 	if err != nil {
-		log.Error("Create exercise", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Create exercise", err)
 	}
 
 	return connect.NewResponse(&apiv1.CreateExerciseResponse{
@@ -84,8 +84,7 @@ func (h *exerciseHandler) createdExercise(ctx context.Context, exerciseID, userI
 			return nil, connect.NewError(connect.CodeAlreadyExists, nil)
 		}
 
-		log.Error("Get exercise for repeated create", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get exercise for repeated create", err)
 	}
 
 	log.Info("Repeated exercise create answered with the stored exercise")
@@ -109,8 +108,7 @@ func (h *exerciseHandler) GetExercise(ctx context.Context, req *connect.Request[
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
 
-		log.Error("Get exercise by ID", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get exercise by ID", err)
 	}
 
 	return connect.NewResponse(&apiv1.GetExerciseResponse{
@@ -138,8 +136,7 @@ func (h *exerciseHandler) UpdateExercise(ctx context.Context, req *connect.Reque
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Find exercise for update", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Find exercise for update", err)
 	}
 
 	locked, err := h.metricsLocked(ctx, log, exercise, req.Msg)
@@ -161,14 +158,12 @@ func (h *exerciseHandler) UpdateExercise(ctx context.Context, req *connect.Reque
 	}
 
 	if err = h.repo.UpdateExercise(ctx, exercise.ID, opts...); err != nil {
-		log.Error("Update exercise", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Update exercise", err)
 	}
 
 	exercise, err = h.repo.GetExercise(ctx, repo.GetExerciseWithID(exercise.ID))
 	if err != nil {
-		log.Error("Get exercise after update", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get exercise after update", err)
 	}
 
 	log.Info("Exercise updated")
@@ -196,8 +191,7 @@ func (h *exerciseHandler) metricsLocked(ctx context.Context, log *zap.Logger, ex
 		repo.CountSetsWithExerciseID(exercise.ID),
 		repo.CountSetsWithUserID(exercise.UserID))
 	if err != nil {
-		log.Error("Count sets for exercise measurement change", zap.Error(err))
-		return false, connect.NewError(connect.CodeInternal, nil)
+		return false, rpc.Fail(ctx, log, "Count sets for exercise measurement change", err)
 	}
 
 	return training.MetricsLocked(exercise.Metrics, requested, sets > 0), nil
@@ -243,16 +237,14 @@ func (h *exerciseHandler) DeleteExercise(ctx context.Context, req *connect.Reque
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Find exercise for deletion", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Find exercise for deletion", err)
 	}
 
 	if err = h.repo.SoftDeleteExercise(ctx, repo.SoftDeleteExerciseParams{
 		UserID:     userID,
 		ExerciseID: exerciseID,
 	}); err != nil {
-		log.Error("Delete exercise", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Delete exercise", err)
 	}
 
 	log.Info("Exercise deleted")
@@ -286,16 +278,14 @@ func (h *exerciseHandler) ListExercises(ctx context.Context, req *connect.Reques
 
 	exercises, err := h.repo.ListExercises(ctx, opts...)
 	if err != nil {
-		log.Error("List exercises", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List exercises", err)
 	}
 
 	pagination, err := repo.PaginateSlice(exercises, limit, func(exercise *training.Exercise) (time.Time, uuid.UUID) {
 		return exercise.CreatedAt, exercise.ID
 	})
 	if err != nil {
-		log.Error("Paginate exercises", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Paginate exercises", err)
 	}
 
 	log.Info("Exercises listed")
@@ -325,8 +315,7 @@ func (h *exerciseHandler) GetPreviousWorkoutSets(ctx context.Context, req *conne
 			}, nil
 		}
 
-		log.Error("Get previous workout sets", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get previous workout sets", err)
 	}
 
 	return &connect.Response[apiv1.GetPreviousWorkoutSetsResponse]{
@@ -346,8 +335,7 @@ func (h *exerciseHandler) GetPersonalBests(ctx context.Context, req *connect.Req
 
 	personalBests, err := h.repo.GetPersonalBests(ctx, userID)
 	if err != nil {
-		log.Error("List personal bests for exercise", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List personal bests for exercise", err)
 	}
 
 	return connect.NewResponse(&apiv1.GetPersonalBestsResponse{
@@ -387,16 +375,14 @@ func (h *exerciseHandler) ListSets(ctx context.Context, req *connect.Request[api
 
 	sets, err := h.repo.ListSets(ctx, opts...)
 	if err != nil {
-		log.Error("List sets for exercise", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List sets for exercise", err)
 	}
 
 	paginated, err := repo.PaginateSlice(sets, limit, func(set *training.Set) (time.Time, uuid.UUID) {
 		return set.CreatedAt, set.ID
 	})
 	if err != nil {
-		log.Error("Paginate exercise sets", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Paginate exercise sets", err)
 	}
 
 	setUserIDs := make([]uuid.UUID, 0, len(paginated.Items))
@@ -406,8 +392,7 @@ func (h *exerciseHandler) ListSets(ctx context.Context, req *connect.Request[api
 
 	personalBests, err := h.repo.GetPersonalBests(ctx, setUserIDs...)
 	if err != nil {
-		log.Error("List personal bests for exercise sets", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List personal bests for exercise sets", err)
 	}
 
 	log.Info("Sets listed")

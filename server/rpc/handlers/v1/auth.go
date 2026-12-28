@@ -82,8 +82,7 @@ func (h *authHandler) Signup(ctx context.Context, req *connect.Request[apiv1.Sig
 			return nil, rpc.Error(connect.CodeAlreadyExists, apiv1.Error_ERROR_USERNAME_TAKEN)
 		}
 
-		log.Error("Sign up user", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Sign up user", err)
 	}
 
 	log.Info("User signed up")
@@ -159,8 +158,7 @@ func (h *authHandler) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Fetch auth for login", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Fetch auth for login", err)
 	}
 
 	if !auth.EmailVerified {
@@ -170,8 +168,7 @@ func (h *authHandler) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 
 	accessToken, err := h.jwt.CreateToken(auth.User.ID, jwt.TokenTypeAccess)
 	if err != nil {
-		log.Error("Generate access token for login", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Generate access token for login", err)
 	}
 
 	// The stored token is reused so the account's devices share a session, but
@@ -186,13 +183,11 @@ func (h *authHandler) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 
 		refreshToken, err = h.jwt.CreateToken(auth.User.ID, jwt.TokenTypeRefresh)
 		if err != nil {
-			log.Error("Generate refresh token for login", zap.Error(err))
-			return nil, connect.NewError(connect.CodeInternal, nil)
+			return nil, rpc.Fail(ctx, log, "Generate refresh token for login", err)
 		}
 
 		if err = h.repo.UpdateAuth(ctx, auth.ID, repo.UpdateAuthRefreshToken(refreshToken)); err != nil {
-			log.Error("Store refresh token for login", zap.Error(err))
-			return nil, connect.NewError(connect.CodeInternal, nil)
+			return nil, rpc.Fail(ctx, log, "Store refresh token for login", err)
 		}
 	}
 
@@ -219,8 +214,7 @@ func (h *authHandler) RefreshToken(ctx context.Context, _ *connect.Request[apiv1
 
 	exists, err := h.repo.RefreshTokenExists(ctx, refreshToken)
 	if err != nil {
-		log.Error("Check refresh token exists", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Check refresh token exists", err)
 	}
 	if !exists {
 		log.Warn("Refresh token not found")
@@ -236,8 +230,7 @@ func (h *authHandler) RefreshToken(ctx context.Context, _ *connect.Request[apiv1
 
 	accessToken, err := h.jwt.CreateToken(claims.UserID, jwt.TokenTypeAccess)
 	if err != nil {
-		log.Error("Generate access token from refresh token", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Generate access token from refresh token", err)
 	}
 
 	log.Info("Token refreshed")
@@ -259,12 +252,10 @@ func (h *authHandler) Logout(ctx context.Context, _ *connect.Request[apiv1.Logou
 		case errors.Is(err, sql.ErrNoRows):
 			log.Warn("Auth not found for logout")
 		case err != nil:
-			log.Error("Fetch auth for logout", zap.Error(err))
-			return nil, connect.NewError(connect.CodeInternal, nil)
+			return nil, rpc.Fail(ctx, log, "Fetch auth for logout", err)
 		default:
 			if err = h.repo.UpdateAuth(ctx, auth.ID, repo.UpdateAuthDeleteRefreshToken()); err != nil {
-				log.Error("Delete refresh token for logout", zap.Error(err))
-				return nil, connect.NewError(connect.CodeInternal, nil)
+				return nil, rpc.Fail(ctx, log, "Delete refresh token for logout", err)
 			}
 		}
 	}
@@ -293,8 +284,7 @@ func (h *authHandler) DeleteAccount(ctx context.Context, req *connect.Request[ap
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
 
-		log.Error("Fetch user for account deletion", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Fetch user for account deletion", err)
 	}
 
 	// InvalidArgument rather than Unauthenticated: the access token is fine, and
@@ -306,8 +296,7 @@ func (h *authHandler) DeleteAccount(ctx context.Context, req *connect.Request[ap
 	}
 
 	if err = h.repo.DeleteUser(ctx, userID); err != nil {
-		log.Error("Delete account", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Delete account", err)
 	}
 
 	res := connect.NewResponse(&apiv1.DeleteAccountResponse{})
@@ -333,13 +322,11 @@ func (h *authHandler) VerifyEmail(ctx context.Context, req *connect.Request[apiv
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Fetch auth for email verification", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Fetch auth for email verification", err)
 	}
 
 	if err = h.repo.UpdateAuth(ctx, auth.ID, repo.UpdateAuthEmailVerified()); err != nil {
-		log.Error("Mark email as verified", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Mark email as verified", err)
 	}
 
 	log.Info("Email verified")
@@ -367,8 +354,7 @@ func (h *authHandler) ResendVerificationEmail(ctx context.Context, req *connect.
 			return res, nil
 		}
 
-		log.Error("Fetch auth for verification email resend", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Fetch auth for verification email resend", err)
 	}
 
 	if auth.EmailVerified {
@@ -388,13 +374,11 @@ func (h *authHandler) ResendVerificationEmail(ctx context.Context, req *connect.
 		Email: auth.Email,
 		Token: auth.EmailToken.String(),
 	}); err != nil {
-		log.Error("Send verification email", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Send verification email", err)
 	}
 
 	if err = h.repo.UpdateAuth(ctx, auth.ID, repo.UpdateAuthEmailVerificationSentAt()); err != nil {
-		log.Error("Update verification email timestamp", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Update verification email timestamp", err)
 	}
 
 	log.Info("Verification email resent")
@@ -420,8 +404,7 @@ func (h *authHandler) ResetPassword(ctx context.Context, req *connect.Request[ap
 			return res, nil
 		}
 
-		log.Error("Fetch auth for password reset request", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Fetch auth for password reset request", err)
 	}
 
 	if !account.PasswordResetResendAllowed(auth.PasswordResetTokenValidUntil, time.Now().UTC()) {
@@ -432,8 +415,7 @@ func (h *authHandler) ResetPassword(ctx context.Context, req *connect.Request[ap
 
 	token := uuid.Must(uuid.NewV4())
 	if err = h.repo.UpdateAuth(ctx, auth.ID, repo.UpdateAuthPasswordResetToken(token)); err != nil {
-		log.Error("Store password reset token", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Store password reset token", err)
 	}
 
 	if err = h.email.SendPasswordReset(ctx, email.SendPasswordReset{
@@ -441,8 +423,7 @@ func (h *authHandler) ResetPassword(ctx context.Context, req *connect.Request[ap
 		Email: auth.Email,
 		Token: token.String(),
 	}); err != nil {
-		log.Error("Send password reset email", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Send password reset email", err)
 	}
 
 	log.Info("Password reset email sent")
@@ -468,8 +449,7 @@ func (h *authHandler) UpdatePassword(ctx context.Context, req *connect.Request[a
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Fetch auth for password reset", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Fetch auth for password reset", err)
 	}
 
 	if account.PasswordResetTokenExpired(auth.PasswordResetTokenValidUntil, time.Now().UTC()) {
@@ -486,8 +466,7 @@ func (h *authHandler) UpdatePassword(ctx context.Context, req *connect.Request[a
 		repo.UpdateAuthDeletePasswordResetToken(),
 		repo.UpdateAuthDeleteRefreshToken(),
 	); err != nil {
-		log.Error("Update password", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Update password", err)
 	}
 
 	log.Info("Password updated")
