@@ -481,10 +481,8 @@ func (r *Repo) SoftDeleteExercise(ctx context.Context, p SoftDeleteExerciseParam
 		// Deleting the join rows leaves position gaps in the affected routines,
 		// which the ordered read tolerates: the remaining exercises keep their
 		// relative order.
-		if _, err = models.ExercisesRoutines.Delete(
-			models.DeleteWhere.ExercisesRoutines.ExerciseID.EQ(exercise.ID),
-		).Exec(ctx, tx.bobExec()); err != nil {
-			return fmt.Errorf("exercise routines set: %w", err)
+		if err = tx.removeExerciseFromRoutines(ctx, exercise.ID); err != nil {
+			return err
 		}
 
 		if err = exercise.Update(ctx, tx.bobExec(), &models.ExerciseSetter{
