@@ -281,6 +281,50 @@ func (s *workoutSuite) TestCreateWorkoutRepeatedWithItsKeyIsSavedOnce() {
 
 // The key is the client's own, so two users may well mint the same one: each
 // keeps their workout, and a new key from the same user is a new workout.
+// 135 lb falls between two hundredths of a kilogram, so storing it at that
+// precision gave the athlete back a weight they never lifted.
+func (s *workoutSuite) TestPoundsReadBackAsEntered() {
+	user := s.factory.NewUser()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	ctx = xcontext.WithUserID(ctx, user.ID)
+
+	exerciseSets := func(weight float64) []*apiv1.ExerciseSets {
+		return []*apiv1.ExerciseSets{{
+			Exercise: &apiv1.Exercise{Id: exercise.ID.String()},
+			Sets:     []*apiv1.Set{{Weight: weight, Reps: 5, WeightUnit: apiv1.WeightUnit_WEIGHT_UNIT_POUNDS}},
+		}}
+	}
+	requireWeight := func(expected float64, sets []*apiv1.ExerciseSets) {
+		s.Require().Len(sets, 1)
+		s.Require().Len(sets[0].GetSets(), 1)
+		s.Require().Equal(apiv1.WeightUnit_WEIGHT_UNIT_POUNDS, sets[0].GetSets()[0].GetWeightUnit())
+		s.Require().InDelta(expected, sets[0].GetSets()[0].GetWeight(), 0)
+	}
+
+	created, err := s.handler.CreateWorkout(ctx, connect.NewRequest(&apiv1.CreateWorkoutRequest{
+		StartedAt:    timestamppb.New(s.factory.Now().Add(-time.Hour)),
+		FinishedAt:   timestamppb.New(s.factory.Now()),
+		ExerciseSets: exerciseSets(135),
+	}))
+	s.Require().NoError(err)
+
+	read := func() *apiv1.Workout {
+		res, err := s.handler.GetWorkout(ctx, connect.NewRequest(&apiv1.GetWorkoutRequest{
+			Id: created.Msg.GetWorkoutId(),
+		}))
+		s.Require().NoError(err)
+		return res.Msg.GetWorkout()
+	}
+	workout := read()
+	requireWeight(135, workout.GetExerciseSets())
+
+	workout.ExerciseSets = exerciseSets(185)
+	_, err = s.handler.UpdateWorkout(ctx, connect.NewRequest(&apiv1.UpdateWorkoutRequest{Workout: workout}))
+	s.Require().NoError(err)
+	requireWeight(185, read().GetExerciseSets())
+}
+
 func (s *workoutSuite) TestCreateWorkoutKeyIsUniquePerUser() {
 	key := uuid.Must(uuid.NewV4()).String()
 	save := func(userID uuid.UUID, key string) string {

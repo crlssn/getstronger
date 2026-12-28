@@ -20,10 +20,11 @@ func Normalize(unit string) Unit {
 	return Kilograms
 }
 
-// ToKilograms converts an entered weight to the database's canonical unit.
+// ToKilograms converts an entered weight to the database's canonical unit. It
+// does not round: 0.01 kg is 0.022 lb, too coarse to give the pounds back.
 func ToKilograms(weight float64, unit string) float64 {
 	if Normalize(unit) == Pounds {
-		return roundToHundredths(weight * kilogramsPerPound)
+		return weight * kilogramsPerPound
 	}
 
 	return weight
