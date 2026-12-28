@@ -12,7 +12,7 @@ import { Code, ConnectError } from '@connectrpc/connect'
 import { migratedStorage } from '@/stores/persistence'
 
 import { exerciseClient, workoutClient } from '@/http/clients'
-import { isConnectivityError } from '@/http/offlineCache'
+import { isUndelivered, saveDeadline, workoutDeadline } from '@/http/saves'
 import { ExerciseService, type CreateExerciseRequest } from '@/proto/api/v1/exercise_service_pb'
 import { WorkoutService, type CreateWorkoutRequest } from '@/proto/api/v1/workout_service_pb'
 import { useConnectionStore } from '@/stores/connection'
@@ -29,19 +29,19 @@ type Replayer = {
 
 // A save waits for the queue to drain first, so a replay is given the same
 // deadline the save has rather than the power to hang it.
-const replayDeadline = { timeoutMs: 15_000 }
-
 const replayers: Record<string, Replayer> = {
   [`${WorkoutService.typeName}.CreateWorkout`]: {
     serialize: (message) =>
       JSON.stringify(
         toJson(WorkoutService.method.createWorkout.input, message as CreateWorkoutRequest),
       ),
-    replay: (request) =>
-      workoutClient.createWorkout(
-        fromJson(WorkoutService.method.createWorkout.input, JSON.parse(request) as JsonValue),
-        replayDeadline,
-      ),
+    replay: (request) => {
+      const message = fromJson(
+        WorkoutService.method.createWorkout.input,
+        JSON.parse(request) as JsonValue,
+      )
+      return workoutClient.createWorkout(message, workoutDeadline(message))
+    },
   },
   [`${ExerciseService.typeName}.CreateExercise`]: {
     serialize: (message) =>
@@ -53,7 +53,7 @@ const replayers: Record<string, Replayer> = {
     replay: (request) =>
       exerciseClient.createExercise(
         fromJson(ExerciseService.method.createExercise.input, JSON.parse(request) as JsonValue),
-        replayDeadline,
+        saveDeadline,
       ),
   },
 }
@@ -82,9 +82,8 @@ interface MutationQueueState {
 // ponytail: a fault that never passes holds the queue until the backend is
 // fixed; add a retry cap when one is seen.
 const isRetryable = (error: unknown): boolean =>
-  isConnectivityError(error) ||
-  (error instanceof ConnectError &&
-    [Code.Internal, Code.Unknown, Code.DeadlineExceeded].includes(error.code))
+  isUndelivered(error) ||
+  (error instanceof ConnectError && [Code.Internal, Code.Unknown].includes(error.code))
 
 // A mutex rather than state: a flush in progress is not something to render.
 // It is the flush's promise, so a caller arriving mid-flush waits for it too.

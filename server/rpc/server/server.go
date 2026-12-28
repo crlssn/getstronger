@@ -33,7 +33,10 @@ type Params struct {
 }
 
 const (
-	readTimeout  = 10 * time.Second
+	readHeaderTimeout = 10 * time.Second
+	// The largest body the handlers accept, 12 MB, fits at 0.7 Mbit/s. It outlasts
+	// the web app's two minutes for a recording, so the client is what gives up.
+	readTimeout  = 150 * time.Second
 	idleTimeout  = 120 * time.Second
 	writeTimeout = 0
 )
@@ -51,12 +54,13 @@ func NewServer(p Params) *Server {
 		log:    p.Log,
 		config: p.Config,
 		server: &http.Server{
-			Addr:         fmt.Sprintf(":%s", p.Config.Server.Port),
-			Handler:      p.Mux,
-			Protocols:    protocols,
-			ReadTimeout:  readTimeout,
-			WriteTimeout: writeTimeout,
-			IdleTimeout:  idleTimeout,
+			Addr:              fmt.Sprintf(":%s", p.Config.Server.Port),
+			Handler:           p.Mux,
+			Protocols:         protocols,
+			ReadHeaderTimeout: readHeaderTimeout,
+			ReadTimeout:       readTimeout,
+			WriteTimeout:      writeTimeout,
+			IdleTimeout:       idleTimeout,
 			TLSConfig: &tls.Config{
 				MinVersion: tls.VersionTLS12,
 			},

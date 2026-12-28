@@ -155,6 +155,7 @@ import {
 } from './clients'
 import { i18n } from '@/i18n'
 import { isConnectivityError } from '@/http/offlineCache'
+import { workoutDeadline } from '@/http/saves'
 import { logoutUnauthenticatedUser } from '@/http/unauthenticated'
 import { currentPath, goTo } from '@/router/navigation'
 import { useConnectionStore } from '@/stores/connection'
@@ -501,7 +502,7 @@ export const createWorkout = async (
   req: CreateWorkoutRequest,
 ): Promise<CreateWorkoutResponse | void> => {
   await sendQueuedFirst()
-  return tryCatch(() => workoutClient.createWorkout(req, { timeoutMs: 15_000 }), {
+  return tryCatch(() => workoutClient.createWorkout(req, workoutDeadline(req)), {
     rethrow: true,
   })
 }

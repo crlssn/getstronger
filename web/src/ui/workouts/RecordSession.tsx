@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
-import { isConnectivityError } from '@/http/offlineCache'
+import { isUndelivered } from '@/http/saves'
 import { createWorkout, getExercise } from '@/http/requests'
 import { dateLocale } from '@/i18n'
 import { timedCircuit } from '@/native/timedCircuit'
@@ -328,7 +328,7 @@ export const RecordSession = () => {
         // A commute ends where it ends, which is often out of signal: the
         // request is queued for reconnect and the session is saved on this
         // device rather than lost with the recording.
-        if (isConnectivityError(failure)) {
+        if (isUndelivered(failure)) {
           useMutationQueueStore.getState().enqueue(WorkoutService.method.createWorkout, request)
           await timedCircuit.clear({ key })
           useConnectionStore.getState().setOnline(false)

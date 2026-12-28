@@ -360,7 +360,6 @@ export const en = {
     savedWithoutId: 'Workout was saved without an ID. Refresh your workouts to open it.',
     savedNotOpened: 'Workout saved, but it could not be opened. Tap Finish workout to retry.',
     quickWorkoutUnavailable: 'Restart the backend to enable Quick Workout, then try again.',
-    saveTimedOut: 'Saving took too long. Check your connection and try again.',
     saved: 'Workout saved',
     // The moment a save beat a record, before the saved workout is shown.
     recordTitle: 'New personal record',
@@ -1378,7 +1377,6 @@ export const sv = {
     savedNotOpened:
       'Träningspasset sparades men kunde inte öppnas. Tryck på Avsluta träningspass för att försöka igen.',
     quickWorkoutUnavailable: 'Starta om servern för att aktivera snabbpass och försök igen.',
-    saveTimedOut: 'Det tog för lång tid att spara. Kontrollera din anslutning och försök igen.',
     saved: 'Träningspasset sparades',
     recordTitle: 'Nytt personligt rekord',
     recordMore_one: '+{count} rekord till',

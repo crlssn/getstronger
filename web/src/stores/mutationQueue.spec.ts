@@ -64,6 +64,19 @@ describe('useMutationQueueStore', () => {
     expect(createWorkout.mock.calls[0]?.[1]).toMatchObject({ timeoutMs: 15_000 })
   })
 
+  // Megabytes over a weak connection take longer than any other save.
+  test('gives the replay of a recording longer', async () => {
+    store().enqueue(
+      WorkoutService.method.createWorkout,
+      create(CreateWorkoutRequestSchema, { recordingJson: '{"version":1}' }),
+    )
+    createWorkout.mockResolvedValue({ workoutId: 'w1' } as never)
+
+    await store().flush()
+
+    expect(createWorkout.mock.calls[0]?.[1]).toMatchObject({ timeoutMs: 120_000 })
+  })
+
   test('replays queued mutations in order and empties the queue', async () => {
     store().enqueue(WorkoutService.method.createWorkout, request('routine-1'))
     store().enqueue(WorkoutService.method.createWorkout, request('routine-2'))

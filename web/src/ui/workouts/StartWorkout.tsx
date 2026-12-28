@@ -33,7 +33,7 @@ import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
-import { isConnectivityError } from '@/http/offlineCache'
+import { isUndelivered } from '@/http/saves'
 import {
   createWorkout,
   getCurrentUser,
@@ -1102,7 +1102,7 @@ export const StartWorkout = () => {
       await openSavedWorkout(workoutId)
     } catch (error) {
       console.error('failed to finish workout', error)
-      if (!savedWorkoutId.current && isConnectivityError(error)) {
+      if (!savedWorkoutId.current && isUndelivered(error)) {
         await finishWorkoutOffline(request)
         return
       }
@@ -1116,8 +1116,6 @@ export const StartWorkout = () => {
         error.message.includes('routine_id')
       ) {
         setFinishError(t('workout.quickWorkoutUnavailable'))
-      } else if (error instanceof ConnectError && error.code === Code.DeadlineExceeded) {
-        setFinishError(t('workout.saveTimedOut'))
       } else {
         setFinishError(t('workout.saveFailed'))
       }
