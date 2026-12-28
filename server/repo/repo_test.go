@@ -3590,3 +3590,12 @@ func (s *repoSuite) TestGetPersonalBestsQueryError() {
 	s.Require().ErrorIs(err, context.Canceled)
 	s.Require().Nil(bests)
 }
+
+// A read that stops partway must not pass for an athlete who logged nothing.
+func (s *repoSuite) TestListLoggedSetsReportsAnAbandonedRead() {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := s.repo.ListLoggedSets(ctx, uuid.Must(uuid.NewV4()))
+	s.Require().ErrorIs(err, context.Canceled)
+}

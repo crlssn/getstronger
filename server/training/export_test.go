@@ -103,15 +103,36 @@ func TestHistoryExport_WriteArchiveWithoutSets(t *testing.T) {
 
 var errDiskFull = errors.New("disk full")
 
-type failingWriter struct{}
+// fullDisk takes as many bytes as it has room for and refuses the rest.
+type fullDisk struct{ room int }
 
-func (failingWriter) Write([]byte) (int, error) { return 0, errDiskFull }
+func (d *fullDisk) Write(p []byte) (int, error) {
+	if len(p) > d.room {
+		return 0, errDiskFull
+	}
+	d.room -= len(p)
 
+	return len(p), nil
+}
+
+// Wherever the writing stops, the caller hears of it rather than getting a
+// file with sets missing.
 func TestHistoryExport_WriteArchiveReportsAFailedWrite(t *testing.T) {
 	t.Parallel()
 
-	export := training.NewHistoryExport(nil, weightunit.Kilograms, distanceunit.Kilometers)
-	require.ErrorIs(t, export.WriteArchive(failingWriter{}), errDiskFull)
+	// Random IDs do not compress, so the archive outgrows every buffer.
+	sets := make([]*training.LoggedSet, 0, 2000)
+	for range cap(sets) {
+		sets = append(sets, &training.LoggedSet{WorkoutID: uuid.Must(uuid.NewV4())})
+	}
+	export := training.NewHistoryExport(sets, weightunit.Kilograms, distanceunit.Kilometers)
+
+	var archive bytes.Buffer
+	require.NoError(t, export.WriteArchive(&archive))
+
+	for room := 0; room < archive.Len(); room += 1024 {
+		require.ErrorIs(t, export.WriteArchive(&fullDisk{room: room}), errDiskFull, "room for %d bytes", room)
+	}
 }
 
 func archiveFiles(t *testing.T, export *training.HistoryExport) map[string][]byte {
