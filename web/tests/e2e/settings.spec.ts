@@ -1,6 +1,18 @@
+import { readFile } from 'node:fs/promises'
+import { inflateRawSync } from 'node:zlib'
+
 import { allowRuntimeErrors, expect, logIn, resetSeedData, test } from './fixtures'
 
 test.beforeAll(resetSeedData)
+
+// Read by hand because the Playwright image CI runs in ships no unzip. An
+// entry's data follows its name and an extra field, whose length precedes both.
+const readZipEntry = (zip: Buffer, name: string) => {
+  const nameStart = zip.indexOf(name)
+  expect(nameStart).toBeGreaterThan(0)
+  const extraLength = zip.readUInt16LE(nameStart - 2)
+  return inflateRawSync(zip.subarray(nameStart + name.length + extraLength)).toString('utf8')
+}
 
 // The profile is where a preference is found, and each one now lives on a
 // screen of its own. What these pin is the whole path: the row on the profile
@@ -393,6 +405,23 @@ test.describe('settings', () => {
     await page.goto('/profile')
     await expect(page.getByRole('heading', { name: 'Alexandra Morgan' })).toBeVisible()
     await expect(page.getByText('@alexandra · Edit profile', { exact: true })).toBeVisible()
+  })
+
+  // The file is built by the server from everything on the account, so what is
+  // read back here is a seeded set that came all the way from the database.
+  test('exports the training history as a file with every set in it', async ({ page }) => {
+    await page.goto('/settings/account')
+
+    const downloading = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Export training history' }).click()
+    const download = await downloading
+
+    expect(download.suggestedFilename()).toMatch(/^training-history-\d{4}-\d{2}-\d{2}\.zip$/)
+    const csv = readZipEntry(await readFile(await download.path()), 'training-history.csv')
+    const [header, ...sets] = csv.trimEnd().split('\n')
+    expect(header).toContain('exercise,set,reps,weight,weightUnit,distance,distanceUnit')
+    expect(sets.length).toBeGreaterThan(0)
+    expect(sets[0]).toContain(',kg,')
   })
 
   // A settings row has no save button, so a refused change has to put the

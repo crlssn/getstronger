@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -647,6 +648,38 @@ func (h *workoutHandler) GetPaceReference(ctx context.Context, req *connect.Requ
 	return &connect.Response[apiv1.GetPaceReferenceResponse]{
 		Msg: &apiv1.GetPaceReferenceResponse{
 			RecordingJson: workout.RecordingJSON,
+		},
+	}, nil
+}
+
+// ExportTrainingHistory hands the athlete every set they have logged, in the
+// units they train in now.
+func (h *workoutHandler) ExportTrainingHistory(ctx context.Context, _ *connect.Request[apiv1.ExportTrainingHistoryRequest]) (*connect.Response[apiv1.ExportTrainingHistoryResponse], error) {
+	log := xcontext.MustExtractLogger(ctx)
+	userID := xcontext.MustExtractUserID(ctx)
+
+	user, err := h.repo.GetUser(ctx, repo.GetUserWithID(userID))
+	if err != nil {
+		log.Error("Get user for training history export", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInternal, nil)
+	}
+
+	sets, err := h.repo.ListLoggedSets(ctx, userID)
+	if err != nil {
+		log.Error("List sets for training history export", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInternal, nil)
+	}
+
+	var archive bytes.Buffer
+	if err = training.NewHistoryExport(sets, user.WeightUnit, user.DistanceUnit).WriteArchive(&archive); err != nil {
+		log.Error("Write training history archive", zap.Error(err))
+		return nil, connect.NewError(connect.CodeInternal, nil)
+	}
+
+	log.Info("Training history exported", zap.Int("sets", len(sets)))
+	return &connect.Response[apiv1.ExportTrainingHistoryResponse]{
+		Msg: &apiv1.ExportTrainingHistoryResponse{
+			Archive: archive.Bytes(),
 		},
 	}, nil
 }

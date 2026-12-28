@@ -6,8 +6,9 @@
   upload, so this file describes only what the app itself does: it must stay in
   step with the nutrition labels in App Store Connect.
 
-  NSPrivacyAccessedAPITypes is empty because AppDelegate and SceneDelegate use
-  no required-reason API; the Capacitor packages declare their own.
+  NSPrivacyAccessedAPITypes holds the file timestamps @capacitor/filesystem
+  reads, which it leaves to the app to declare; AppDelegate and SceneDelegate
+  use no required-reason API.
 -->
 <plist version="1.0">
 <dict>
@@ -16,7 +17,16 @@
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
-	<array/>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
 		<dict>

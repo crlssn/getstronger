@@ -61,6 +61,9 @@ const (
 	// WorkoutServiceGetPaceReferenceProcedure is the fully-qualified name of the WorkoutService's
 	// GetPaceReference RPC.
 	WorkoutServiceGetPaceReferenceProcedure = "/api.v1.WorkoutService/GetPaceReference"
+	// WorkoutServiceExportTrainingHistoryProcedure is the fully-qualified name of the WorkoutService's
+	// ExportTrainingHistory RPC.
+	WorkoutServiceExportTrainingHistoryProcedure = "/api.v1.WorkoutService/ExportTrainingHistory"
 )
 
 // WorkoutServiceClient is a client for the api.v1.WorkoutService service.
@@ -74,6 +77,9 @@ type WorkoutServiceClient interface {
 	UnlikeWorkout(context.Context, *connect.Request[v1.UnlikeWorkoutRequest]) (*connect.Response[v1.UnlikeWorkoutResponse], error)
 	UpdateWorkout(context.Context, *connect.Request[v1.UpdateWorkoutRequest]) (*connect.Response[v1.UpdateWorkoutResponse], error)
 	GetPaceReference(context.Context, *connect.Request[v1.GetPaceReferenceRequest]) (*connect.Response[v1.GetPaceReferenceResponse], error)
+	// Everything the caller has ever logged, as a file they can keep. Unary
+	// because the native apps' HTTP layer buffers a whole response anyway.
+	ExportTrainingHistory(context.Context, *connect.Request[v1.ExportTrainingHistoryRequest]) (*connect.Response[v1.ExportTrainingHistoryResponse], error)
 }
 
 // NewWorkoutServiceClient constructs a client for the api.v1.WorkoutService service. By default, it
@@ -141,20 +147,27 @@ func NewWorkoutServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(workoutServiceMethods.ByName("GetPaceReference")),
 			connect.WithClientOptions(opts...),
 		),
+		exportTrainingHistory: connect.NewClient[v1.ExportTrainingHistoryRequest, v1.ExportTrainingHistoryResponse](
+			httpClient,
+			baseURL+WorkoutServiceExportTrainingHistoryProcedure,
+			connect.WithSchema(workoutServiceMethods.ByName("ExportTrainingHistory")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // workoutServiceClient implements WorkoutServiceClient.
 type workoutServiceClient struct {
-	createWorkout    *connect.Client[v1.CreateWorkoutRequest, v1.CreateWorkoutResponse]
-	getWorkout       *connect.Client[v1.GetWorkoutRequest, v1.GetWorkoutResponse]
-	listWorkouts     *connect.Client[v1.ListWorkoutsRequest, v1.ListWorkoutsResponse]
-	deleteWorkout    *connect.Client[v1.DeleteWorkoutRequest, v1.DeleteWorkoutResponse]
-	postComment      *connect.Client[v1.PostCommentRequest, v1.PostCommentResponse]
-	likeWorkout      *connect.Client[v1.LikeWorkoutRequest, v1.LikeWorkoutResponse]
-	unlikeWorkout    *connect.Client[v1.UnlikeWorkoutRequest, v1.UnlikeWorkoutResponse]
-	updateWorkout    *connect.Client[v1.UpdateWorkoutRequest, v1.UpdateWorkoutResponse]
-	getPaceReference *connect.Client[v1.GetPaceReferenceRequest, v1.GetPaceReferenceResponse]
+	createWorkout         *connect.Client[v1.CreateWorkoutRequest, v1.CreateWorkoutResponse]
+	getWorkout            *connect.Client[v1.GetWorkoutRequest, v1.GetWorkoutResponse]
+	listWorkouts          *connect.Client[v1.ListWorkoutsRequest, v1.ListWorkoutsResponse]
+	deleteWorkout         *connect.Client[v1.DeleteWorkoutRequest, v1.DeleteWorkoutResponse]
+	postComment           *connect.Client[v1.PostCommentRequest, v1.PostCommentResponse]
+	likeWorkout           *connect.Client[v1.LikeWorkoutRequest, v1.LikeWorkoutResponse]
+	unlikeWorkout         *connect.Client[v1.UnlikeWorkoutRequest, v1.UnlikeWorkoutResponse]
+	updateWorkout         *connect.Client[v1.UpdateWorkoutRequest, v1.UpdateWorkoutResponse]
+	getPaceReference      *connect.Client[v1.GetPaceReferenceRequest, v1.GetPaceReferenceResponse]
+	exportTrainingHistory *connect.Client[v1.ExportTrainingHistoryRequest, v1.ExportTrainingHistoryResponse]
 }
 
 // CreateWorkout calls api.v1.WorkoutService.CreateWorkout.
@@ -202,6 +215,11 @@ func (c *workoutServiceClient) GetPaceReference(ctx context.Context, req *connec
 	return c.getPaceReference.CallUnary(ctx, req)
 }
 
+// ExportTrainingHistory calls api.v1.WorkoutService.ExportTrainingHistory.
+func (c *workoutServiceClient) ExportTrainingHistory(ctx context.Context, req *connect.Request[v1.ExportTrainingHistoryRequest]) (*connect.Response[v1.ExportTrainingHistoryResponse], error) {
+	return c.exportTrainingHistory.CallUnary(ctx, req)
+}
+
 // WorkoutServiceHandler is an implementation of the api.v1.WorkoutService service.
 type WorkoutServiceHandler interface {
 	CreateWorkout(context.Context, *connect.Request[v1.CreateWorkoutRequest]) (*connect.Response[v1.CreateWorkoutResponse], error)
@@ -213,6 +231,9 @@ type WorkoutServiceHandler interface {
 	UnlikeWorkout(context.Context, *connect.Request[v1.UnlikeWorkoutRequest]) (*connect.Response[v1.UnlikeWorkoutResponse], error)
 	UpdateWorkout(context.Context, *connect.Request[v1.UpdateWorkoutRequest]) (*connect.Response[v1.UpdateWorkoutResponse], error)
 	GetPaceReference(context.Context, *connect.Request[v1.GetPaceReferenceRequest]) (*connect.Response[v1.GetPaceReferenceResponse], error)
+	// Everything the caller has ever logged, as a file they can keep. Unary
+	// because the native apps' HTTP layer buffers a whole response anyway.
+	ExportTrainingHistory(context.Context, *connect.Request[v1.ExportTrainingHistoryRequest]) (*connect.Response[v1.ExportTrainingHistoryResponse], error)
 }
 
 // NewWorkoutServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -276,6 +297,12 @@ func NewWorkoutServiceHandler(svc WorkoutServiceHandler, opts ...connect.Handler
 		connect.WithSchema(workoutServiceMethods.ByName("GetPaceReference")),
 		connect.WithHandlerOptions(opts...),
 	)
+	workoutServiceExportTrainingHistoryHandler := connect.NewUnaryHandler(
+		WorkoutServiceExportTrainingHistoryProcedure,
+		svc.ExportTrainingHistory,
+		connect.WithSchema(workoutServiceMethods.ByName("ExportTrainingHistory")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/api.v1.WorkoutService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case WorkoutServiceCreateWorkoutProcedure:
@@ -296,6 +323,8 @@ func NewWorkoutServiceHandler(svc WorkoutServiceHandler, opts ...connect.Handler
 			workoutServiceUpdateWorkoutHandler.ServeHTTP(w, r)
 		case WorkoutServiceGetPaceReferenceProcedure:
 			workoutServiceGetPaceReferenceHandler.ServeHTTP(w, r)
+		case WorkoutServiceExportTrainingHistoryProcedure:
+			workoutServiceExportTrainingHistoryHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -339,4 +368,8 @@ func (UnimplementedWorkoutServiceHandler) UpdateWorkout(context.Context, *connec
 
 func (UnimplementedWorkoutServiceHandler) GetPaceReference(context.Context, *connect.Request[v1.GetPaceReferenceRequest]) (*connect.Response[v1.GetPaceReferenceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.WorkoutService.GetPaceReference is not implemented"))
+}
+
+func (UnimplementedWorkoutServiceHandler) ExportTrainingHistory(context.Context, *connect.Request[v1.ExportTrainingHistoryRequest]) (*connect.Response[v1.ExportTrainingHistoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.WorkoutService.ExportTrainingHistory is not implemented"))
 }

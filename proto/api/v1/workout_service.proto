@@ -18,6 +18,9 @@ service WorkoutService {
   rpc UnlikeWorkout (UnlikeWorkoutRequest) returns (UnlikeWorkoutResponse) {}
   rpc UpdateWorkout (UpdateWorkoutRequest) returns (UpdateWorkoutResponse) {}
   rpc GetPaceReference (GetPaceReferenceRequest) returns (GetPaceReferenceResponse) {}
+  // Everything the caller has ever logged, as a file they can keep. Unary
+  // because the native apps' HTTP layer buffers a whole response anyway.
+  rpc ExportTrainingHistory (ExportTrainingHistoryRequest) returns (ExportTrainingHistoryResponse) {}
 }
 
 // Which recorded session of a routine a new one is paced against.
@@ -124,6 +127,13 @@ message GetPaceReferenceResponse {
   // pace per interval out of. Empty when the routine has no recorded session
   // to compare with, which every first recording of it has.
   string recording_json = 1;
+}
+
+message ExportTrainingHistoryRequest {}
+message ExportTrainingHistoryResponse {
+  // A zip holding the same sets twice: as CSV for a spreadsheet and as JSON for
+  // another app. Weights and distances are in the units the athlete trains in.
+  bytes archive = 1;
 }
 
 message Workout {

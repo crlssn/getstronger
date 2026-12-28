@@ -2,6 +2,7 @@ import type { User } from '@/proto/api/v1/shared_pb'
 
 import { create } from '@bufbuild/protobuf'
 import { Code, ConnectError } from '@connectrpc/connect'
+import { DateTime } from 'luxon'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -9,11 +10,13 @@ import { useNavigate } from 'react-router-dom'
 import {
   consumeRequestError,
   deleteAccount,
+  exportTrainingHistory,
   getCurrentUser,
   resetPassword,
   updateUserName,
   updateUserUsername,
 } from '@/http/requests'
+import { saveFile } from '@/native/saveFile'
 import posthog from '@/posthog'
 import { ResetPasswordRequestSchema } from '@/proto/api/v1/auth_service_pb'
 import { clearAccountState } from '@/stores/accountState'
@@ -44,6 +47,8 @@ export const AccountSettings = () => {
   const [detailsError, setDetailsError] = useState<string>()
   const [sendingLink, setSendingLink] = useState(false)
   const [passwordError, setPasswordError] = useState<string>()
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string>()
   const [deletePassword, setDeletePassword] = useState<string>()
   const [deleteError, setDeleteError] = useState<string>()
   const [deleting, setDeleting] = useState(false)
@@ -137,6 +142,32 @@ export const AccountSettings = () => {
 
     posthog.capture('password_reset_requested')
     useToastStore.getState().success(t('auth.recovery.linkSent'))
+  }
+
+  /** Fetches every set the athlete has logged and hands them the file. */
+  const exportHistory = async () => {
+    if (exporting) return
+
+    setExporting(true)
+    setExportError(undefined)
+    const response = await exportTrainingHistory()
+    if (!response) {
+      setExportError(consumeRequestError() ?? t('settings.exportFailed'))
+      setExporting(false)
+      return
+    }
+
+    try {
+      await saveFile({
+        name: `training-history-${DateTime.now().toFormat('yyyy-MM-dd')}.zip`,
+        type: 'application/zip',
+        content: response.archive,
+      })
+    } catch (error) {
+      console.error('save training history', error)
+      setExportError(t('settings.exportFailed'))
+    }
+    setExporting(false)
   }
 
   /**
@@ -267,6 +298,29 @@ export const AccountSettings = () => {
               onClick={() => void sendResetLink()}
             >
               {sendingLink ? t('auth.sendingResetLink') : t('auth.sendResetLink')}
+            </AppButton>
+          </div>
+        </div>
+      </section>
+
+      {/* Above the deletion on purpose: whoever is about to leave passes the
+          way to take their training with them. */}
+      <section className={styles.group} aria-label={t('settings.data')}>
+        <h2>{t('settings.data')}</h2>
+        <div className={styles.card}>
+          <div className={styles.actionRow}>
+            <p>{t('settings.exportBody')}</p>
+            {exportError && <AppInlineError>{exportError}</AppInlineError>}
+            <AppButton
+              type="button"
+              colour="secondary"
+              size="sm"
+              width="auto"
+              disabled={exporting}
+              aria-busy={exporting || undefined}
+              onClick={() => void exportHistory()}
+            >
+              {exporting ? t('settings.exporting') : t('settings.exportHistory')}
             </AppButton>
           </div>
         </div>

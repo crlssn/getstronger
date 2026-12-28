@@ -1360,6 +1360,46 @@ LIMIT 1;
 	return r.GetWorkout(ctx, GetWorkoutWithID(id))
 }
 
+// ListLoggedSets is every set the athlete has ever logged, oldest session
+// first, retired exercises included. It selects its columns by hand because a
+// workout row carries its whole GPS recording, which no caller here reads.
+func (r *Repo) ListLoggedSets(ctx context.Context, userID uuid.UUID) ([]*training.LoggedSet, error) {
+	rawQuery := `
+SELECT w.id, w.name, w.started_at, w.finished_at, e.title,
+       ROW_NUMBER() OVER (PARTITION BY w.id, e.id ORDER BY s.position, s.created_at, s.id) AS set_number,
+       s.reps, s.weight, s.distance, s.duration_seconds
+FROM public.workouts w
+JOIN public.sets s ON s.workout_id = w.id
+JOIN public.exercises e ON e.id = s.exercise_id
+WHERE w.user_id = $1
+ORDER BY w.started_at, w.id, e.title, e.id, set_number;
+`
+
+	rows, err := r.sqlExec().QueryContext(ctx, rawQuery, userID)
+	if err != nil {
+		return nil, fmt.Errorf("logged sets fetch: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var sets []*training.LoggedSet
+	for rows.Next() {
+		set := new(training.LoggedSet)
+		if err = rows.Scan(
+			&set.WorkoutID, &set.WorkoutName, &set.WorkoutStartedAt, &set.WorkoutFinishedAt, &set.ExerciseName,
+			&set.SetNumber, &set.Reps, &set.Weight, &set.Distance, &set.DurationSeconds,
+		); err != nil {
+			return nil, fmt.Errorf("logged set scan: %w", err)
+		}
+		sets = append(sets, set)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("logged sets rows: %w", err)
+	}
+
+	return sets, nil
+}
+
 // GetPersonalBests is the best set each athlete has logged of each exercise
 // they have trained. The records are stored rather than derived, kept current
 // by the triggers migration 059 puts on sets, so this costs what it returns
