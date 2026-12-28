@@ -645,10 +645,9 @@ test.describe('weight units', () => {
     await expect(weightEntry.locator('span')).toHaveText('lbs')
 
     // The exercise's personal best, which the records view has to render back
-    // in the unit it was entered in.
-    await page
-      .getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true })
-      .fill('330.69')
+    // in the unit it was entered in, and as the number that was entered: 335 lb
+    // is not a whole hundredth of a kilogram.
+    await page.getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true }).fill('335')
     await page.getByLabel(`${exercise} set 1 reps`).fill('5')
     await page.getByRole('button', { name: 'Complete exercise' }).click()
     await finishAndSave(page)
@@ -656,12 +655,10 @@ test.describe('weight units', () => {
     await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
     // A first set is a record, so the save is celebrated rather than toasted.
     await expect(page.getByRole('status')).toHaveCount(0)
-    await expect(page.getByRole('cell', { name: /330\.69\s*lbs/ })).toBeVisible()
+    await expect(page.getByRole('cell', { name: /335\s*lbs/ })).toBeVisible()
 
     await page.goto('/progress')
-    await expect(
-      sectionWithHeading(page, 'Personal records').getByText(/330\.69\s*lbs/),
-    ).toBeVisible()
+    await expect(sectionWithHeading(page, 'Personal records').getByText(/335\s*lbs/)).toBeVisible()
 
     // Switching back to kilograms must not rewrite the set logged in pounds:
     // historical display stays correct even after the preference changes.
@@ -674,9 +671,7 @@ test.describe('weight units', () => {
     )
 
     await page.goto('/progress')
-    await expect(
-      sectionWithHeading(page, 'Personal records').getByText(/330\.69\s*lbs/),
-    ).toBeVisible()
+    await expect(sectionWithHeading(page, 'Personal records').getByText(/335\s*lbs/)).toBeVisible()
 
     await page.goto('/workouts/quick')
     exercise = await addFirstExercise(page)
