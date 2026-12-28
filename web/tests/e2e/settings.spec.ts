@@ -1,8 +1,18 @@
-import { execFileSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { inflateRawSync } from 'node:zlib'
 
 import { allowRuntimeErrors, expect, logIn, resetSeedData, test } from './fixtures'
 
 test.beforeAll(resetSeedData)
+
+// Read by hand because the Playwright image CI runs in ships no unzip. An
+// entry's data follows its name and an extra field, whose length precedes both.
+const readZipEntry = (zip: Buffer, name: string) => {
+  const nameStart = zip.indexOf(name)
+  expect(nameStart).toBeGreaterThan(0)
+  const extraLength = zip.readUInt16LE(nameStart - 2)
+  return inflateRawSync(zip.subarray(nameStart + name.length + extraLength)).toString('utf8')
+}
 
 // The profile is where a preference is found, and each one now lives on a
 // screen of its own. What these pin is the whole path: the row on the profile
@@ -407,10 +417,7 @@ test.describe('settings', () => {
     const download = await downloading
 
     expect(download.suggestedFilename()).toMatch(/^training-history-\d{4}-\d{2}-\d{2}\.zip$/)
-    const csv = execFileSync('unzip', ['-p', await download.path(), 'training-history.csv'], {
-      encoding: 'utf8',
-      maxBuffer: 32 * 1024 * 1024,
-    })
+    const csv = readZipEntry(await readFile(await download.path()), 'training-history.csv')
     const [header, ...sets] = csv.trimEnd().split('\n')
     expect(header).toContain('exercise,set,reps,weight,weightUnit,distance,distanceUnit')
     expect(sets.length).toBeGreaterThan(0)
