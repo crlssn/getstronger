@@ -33,6 +33,7 @@ vi.mock('./clients', () => ({
 }))
 
 import { CreateExerciseRequestSchema, ExerciseService } from '@/proto/api/v1/exercise_service_pb'
+import { CreateWorkoutRequestSchema } from '@/proto/api/v1/workout_service_pb'
 import { useMutationQueueStore } from '@/stores/mutationQueue'
 import { Error as ApiError, ErrorDetailSchema } from '@/proto/api/v1/errors_pb'
 import { setNavigator, type Navigate } from '@/router/navigation'
@@ -347,6 +348,17 @@ describe('shared error handling', () => {
     createWorkout.mockRejectedValue(new ConnectError('offline', Code.Unavailable))
 
     await expect(createAWorkout({} as never)).rejects.toThrow(ConnectError)
+  })
+
+  it.each([
+    ['a workout', '', 15_000],
+    ['a workout with a recording', '{"version":1}', 120_000],
+  ])('gives the save of %s its deadline', async (_, recordingJson, timeoutMs) => {
+    createWorkout.mockResolvedValue({ workoutId: 'workout-1' })
+
+    await createAWorkout(create(CreateWorkoutRequestSchema, { recordingJson }))
+
+    expect(createWorkout.mock.calls[0]?.[1]).toMatchObject({ timeoutMs })
   })
 
   it('resolves with the response when nothing fails', async () => {

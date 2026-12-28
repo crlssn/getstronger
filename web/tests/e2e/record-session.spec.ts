@@ -201,6 +201,52 @@ test.describe('a session with no set length', () => {
 
   // Discard is an answer to ending, never beside End, and waving the sheet away
   // keeps the recording rather than throwing it out.
+  // A run ends where signal is poor, and an upload that runs out of time there
+  // used to be handed back to the athlete to retry until it fitted.
+  test('keeps a session whose upload timed out and syncs it later @mutation', async ({
+    context,
+    page,
+  }) => {
+    await withoutTiles(page)
+    await logIn(page)
+    await page.goto('/record')
+    await recording(page)
+    await walkTheRoute(page)
+    await page.getByRole('button', { name: 'End session' }).click()
+    const sheet = page.getByRole('dialog', { name: 'What was this?' })
+    await sheet.getByRole('button', { name: /^Run\b/ }).click()
+
+    // What the server answers when a body does not arrive in time. Offline, the
+    // home screen's reads cannot replay the queue before the banner is read.
+    await page.route(
+      '**/api.v1.WorkoutService/CreateWorkout',
+      async (route) => {
+        await context.setOffline(true)
+        await route.fulfill({
+          status: 504,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'deadline_exceeded', message: 'i/o timeout' }),
+        })
+      },
+      { times: 1 },
+    )
+    await sheet.getByRole('button', { name: 'Save as Run' }).click()
+    await expect(page.getByText('Workout saved on this device')).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'offline' })).toContainText(
+      '1 change will sync',
+    )
+
+    const synced = page.waitForResponse(
+      (response) => response.url().includes('CreateWorkout') && response.ok(),
+    )
+    await context.setOffline(false)
+    const { workoutId } = (await (await synced).json()) as { workoutId: string }
+
+    // The route went with it: the recording is what made the upload slow.
+    await page.goto(`/workouts/${workoutId}`)
+    await expect(page.getByRole('heading', { name: 'Workout route' })).toBeVisible()
+  })
+
   test('discards an ended session only once asked twice', async ({ page }) => {
     await withoutTiles(page)
     await logIn(page)

@@ -4,6 +4,7 @@
 package server
 
 import (
+	"bufio"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -11,6 +12,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -18,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -122,6 +125,99 @@ func TestListenAndServeReturnsBindError(t *testing.T) {
 	server := newTestServer(t, config.Server{Port: port})
 	require.Error(t, server.ListenAndServe(t.Context()))
 }
+
+// A recorded run is megabytes, sent from wherever the athlete stopped. At 0.8
+// Mbit/s the largest body the handlers accept takes two minutes to arrive.
+func TestReadsBodyThatArrivesSlowly(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		const chunks = 12
+		client := dialPipe(t, func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			if err != nil || len(body) != chunks {
+				w.WriteHeader(http.StatusGatewayTimeout)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})
+
+		_, err := io.WriteString(client, "POST / HTTP/1.1\r\nHost: test\r\nContent-Length: 12\r\n\r\n")
+		require.NoError(t, err)
+		// Sent beside the read, so a server that gives up early gets to say so.
+		go func() {
+			for range chunks {
+				time.Sleep(10 * time.Second)
+				if _, err := io.WriteString(client, "x"); err != nil {
+					return
+				}
+			}
+		}()
+
+		res, err := http.ReadResponse(bufio.NewReader(client), nil)
+		require.NoError(t, err)
+		defer func() { _ = res.Body.Close() }()
+		assert.Equal(t, http.StatusNoContent, res.StatusCode)
+	})
+}
+
+// The room a body gets is not room for a client that never finishes asking.
+func TestClosesConnectionThatStallsInHeaders(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client := dialPipe(t, func(http.ResponseWriter, *http.Request) {})
+
+		start := time.Now()
+		_, err := io.WriteString(client, "POST / HTTP/1.1\r\nHost: test\r\n")
+		require.NoError(t, err)
+		_, err = io.Copy(io.Discard, client)
+		require.NoError(t, err)
+
+		assert.Equal(t, 10*time.Second, time.Since(start))
+	})
+}
+
+// dialPipe serves handler in memory and returns the client's end, since the
+// fake clock of a synctest bubble only advances while no real I/O is pending.
+func dialPipe(t *testing.T, handler http.HandlerFunc) net.Conn {
+	t.Helper()
+
+	mux := http.NewServeMux()
+	mux.Handle("/", handler)
+	server := NewServer(Params{Log: zap.NewNop(), Mux: mux, Config: &config.Config{}}).server
+
+	client, conn := net.Pipe()
+	listener := &pipeListener{conns: make(chan net.Conn, 1), addr: conn.LocalAddr()}
+	listener.conns <- conn
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() {
+		_ = client.Close()
+		_ = server.Close()
+	})
+
+	return client
+}
+
+type pipeListener struct {
+	conns chan net.Conn
+	addr  net.Addr
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	conn, ok := <-l.conns
+	if !ok {
+		return nil, net.ErrClosed
+	}
+	return conn, nil
+}
+
+func (l *pipeListener) Close() error {
+	close(l.conns)
+	return nil
+}
+
+func (l *pipeListener) Addr() net.Addr { return l.addr }
 
 func newTestServer(t *testing.T, cfg config.Server) *Server {
 	t.Helper()

@@ -1660,13 +1660,11 @@ describe('StartWorkout', () => {
       expect(queued.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
     })
 
-    // A save that timed out may well have landed. Finishing again sends the
-    // same key, which is what lets the server answer with the first save.
-    test('finishes again after a timeout under the same save key', async () => {
+    // A save that timed out may well have landed. The replay sends the same
+    // key, which is what lets the server answer with the first save.
+    test('queues a save that timed out under the same save key', async () => {
       mocked.getRoutine.mockResolvedValue(routineOf('Push Day', [benchPress]))
-      mocked.createWorkout
-        .mockRejectedValueOnce(new ConnectError('timed out', Code.DeadlineExceeded))
-        .mockResolvedValueOnce(create(CreateWorkoutResponseSchema, { workoutId: 'workout-1' }))
+      mocked.createWorkout.mockRejectedValue(new ConnectError('timed out', Code.DeadlineExceeded))
       const user = userEvent.setup()
       await renderWorkout()
 
@@ -1674,16 +1672,14 @@ describe('StartWorkout', () => {
       await user.click(primaryAction())
       await user.click(await screen.findByRole('button', { name: 'Finish workout' }))
       await user.click(screen.getByRole('button', { name: 'Finish and save' }))
-      expect(await screen.findByText(/took too long/)).toBeInTheDocument()
+      expect(await screen.findByText('home')).toBeInTheDocument()
 
-      await user.click(screen.getByRole('button', { name: /^Finish workout/ }))
-      await user.click(screen.getByRole('button', { name: 'Finish and save' }))
-      expect(await screen.findByText('saved workout')).toBeInTheDocument()
-
-      expect(mocked.createWorkout).toHaveBeenCalledTimes(2)
-      const [first, second] = mocked.createWorkout.mock.calls.map(([request]) => request)
-      expect(first?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
-      expect(second?.idempotencyKey).toBe(first?.idempotencyKey)
+      const { pending } = useMutationQueueStore.getState()
+      expect(pending).toHaveLength(1)
+      const sent = mocked.createWorkout.mock.calls[0]?.[0]
+      expect(sent?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
+      expect(JSON.parse(pending[0]?.request ?? '{}').idempotencyKey).toBe(sent?.idempotencyKey)
+      expect(useWorkoutStore.getState().workouts[routineID]).toBeUndefined()
     })
 
     test('reports a save that came back without an id', async () => {
