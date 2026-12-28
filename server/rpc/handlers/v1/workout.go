@@ -17,6 +17,7 @@ import (
 	"github.com/crlssn/getstronger/server/pubsub"
 	"github.com/crlssn/getstronger/server/pubsub/events"
 	"github.com/crlssn/getstronger/server/repo"
+	"github.com/crlssn/getstronger/server/rpc"
 	"github.com/crlssn/getstronger/server/rpc/parser"
 	"github.com/crlssn/getstronger/server/training"
 	"github.com/crlssn/getstronger/server/xcontext"
@@ -70,8 +71,7 @@ func (h *workoutHandler) CreateWorkout(ctx context.Context, req *connect.Request
 		return h.savedWorkout(ctx, ids.idempotencyKey, ids.user)
 	}
 	if err != nil {
-		log.Error("Create workout", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Create workout", err)
 	}
 	if planAdvanceSkipped != nil {
 		log.Warn(
@@ -101,8 +101,7 @@ func (h *workoutHandler) savedWorkout(ctx context.Context, key, userID uuid.UUID
 		repo.GetWorkoutWithIdempotencyKey(key),
 	)
 	if err != nil {
-		log.Error("Get workout for repeated save", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get workout for repeated save", err)
 	}
 
 	log.Info("Repeated workout save answered with the saved workout")
@@ -135,8 +134,7 @@ func (h *workoutHandler) resolveWorkoutName(ctx context.Context, request *apiv1.
 			return "", connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Get routine for workout name", zap.Error(err))
-		return "", connect.NewError(connect.CodeInternal, nil)
+		return "", rpc.Fail(ctx, log, "Get routine for workout name", err)
 	}
 
 	return training.WorkoutName(routine.Name, request.GetWorkoutName()), nil
@@ -260,22 +258,19 @@ func (h *workoutHandler) GetWorkout(ctx context.Context, req *connect.Request[ap
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
 
-		log.Error("Get workout by ID", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get workout by ID", err)
 	}
 
 	personalBests, err := h.repo.GetPersonalBests(ctx, workout.UserID)
 	if err != nil {
-		log.Error("Get personal bests for workout", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get personal bests for workout", err)
 	}
 
 	// Only the full workout is read in its blocks: the feed and the history
 	// list show a session's totals, not how it was worked through.
 	groups, err := h.repo.ListWorkoutGroups(ctx, workout.ID)
 	if err != nil {
-		log.Error("List workout groups for workout", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List workout groups for workout", err)
 	}
 
 	log.Info("Workout fetched")
@@ -312,22 +307,19 @@ func (h *workoutHandler) ListWorkouts(ctx context.Context, req *connect.Request[
 		repo.ListWorkoutsWithPageToken(req.Msg.GetPagination().GetPageToken()),
 	)
 	if err != nil {
-		log.Error("List workouts", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List workouts", err)
 	}
 
 	pagination, err := repo.PaginateSlice(workouts, limit, func(workout *training.Workout) (time.Time, uuid.UUID) {
 		return workout.CreatedAt, workout.ID
 	})
 	if err != nil {
-		log.Error("Paginate workouts", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Paginate workouts", err)
 	}
 
 	personalBests, err := h.repo.GetPersonalBests(ctx, userIDs...)
 	if err != nil {
-		log.Error("Get personal bests for workout list", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get personal bests for workout list", err)
 	}
 
 	w := parser.WorkoutSlice(pagination.Items, personalBests, viewerID)
@@ -362,8 +354,7 @@ func (h *workoutHandler) DeleteWorkout(ctx context.Context, req *connect.Request
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Delete workout", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Delete workout", err)
 	}
 
 	log.Info("Workout deleted")
@@ -390,8 +381,7 @@ func (h *workoutHandler) PostComment(ctx context.Context, req *connect.Request[a
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
 
-		log.Error("Create workout comment", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Create workout comment", err)
 	}
 
 	h.pubSub.Publish(ctx, events.TopicWorkoutCommentPosted, events.WorkoutCommentPosted{
@@ -426,8 +416,7 @@ func (h *workoutHandler) LikeWorkout(ctx context.Context, req *connect.Request[a
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
 
-		log.Error("Create workout like", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Create workout like", err)
 	}
 
 	// A repeated tap changed nothing, so there is nothing to tell anybody about.
@@ -456,8 +445,7 @@ func (h *workoutHandler) UnlikeWorkout(ctx context.Context, req *connect.Request
 		UserID:    userID,
 		WorkoutID: workoutID,
 	}); err != nil {
-		log.Error("Delete workout like", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Delete workout like", err)
 	}
 
 	log.Info("Workout rep taken back")
@@ -513,8 +501,7 @@ func (h *workoutHandler) UpdateWorkout(ctx context.Context, req *connect.Request
 
 		return nil
 	}); err != nil {
-		log.Error("Update workout", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Update workout", err)
 	}
 
 	log.Info("Workout updated")
@@ -532,8 +519,7 @@ func (h *workoutHandler) workoutToUpdate(ctx context.Context, workoutID, userID 
 			return nil, connect.NewError(connect.CodeFailedPrecondition, nil)
 		}
 
-		log.Error("Get workout for update", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get workout for update", err)
 	}
 
 	if workout.UserID != userID {
@@ -568,8 +554,7 @@ func (h *workoutHandler) verifyExercisesOwned(ctx context.Context, userID uuid.U
 		repo.ListExercisesWithUserID(userID),
 	)
 	if err != nil {
-		log.Error("List exercises for workout save", zap.Error(err))
-		return connect.NewError(connect.CodeInternal, nil)
+		return rpc.Fail(ctx, log, "List exercises for workout save", err)
 	}
 
 	if err = training.ValidateWorkoutExercises(owned, exerciseIDs); err != nil {
@@ -640,8 +625,7 @@ func (h *workoutHandler) GetPaceReference(ctx context.Context, req *connect.Requ
 		}, nil
 	}
 	if err != nil {
-		log.Error("Get pace reference for recording", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get pace reference for recording", err)
 	}
 
 	return &connect.Response[apiv1.GetPaceReferenceResponse]{

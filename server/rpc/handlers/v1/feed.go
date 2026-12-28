@@ -7,13 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/gofrs/uuid/v5"
-	"go.uber.org/zap"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/crlssn/getstronger/server/account"
 	apiv1 "github.com/crlssn/getstronger/server/gen/proto/api/v1"
 	"github.com/crlssn/getstronger/server/gen/proto/api/v1/apiv1connect"
 	"github.com/crlssn/getstronger/server/repo"
+	"github.com/crlssn/getstronger/server/rpc"
 	"github.com/crlssn/getstronger/server/rpc/parser"
 	"github.com/crlssn/getstronger/server/training"
 	"github.com/crlssn/getstronger/server/xcontext"
@@ -35,8 +35,7 @@ func (h *feedHandler) ListFeedItems(ctx context.Context, req *connect.Request[ap
 
 	viewer, err := h.repo.GetUser(ctx, repo.GetUserWithID(userID))
 	if err != nil {
-		log.Error("Get viewer for feed", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get viewer for feed", err)
 	}
 
 	limit := int(req.Msg.GetPagination().GetPageLimit())
@@ -52,8 +51,7 @@ func (h *feedHandler) ListFeedItems(ctx context.Context, req *connect.Request[ap
 	if req.Msg.GetFollowedOnly() {
 		followees, err := h.repo.ListFollowees(ctx, userID)
 		if err != nil {
-			log.Error("List followees for feed", zap.Error(err))
-			return nil, connect.NewError(connect.CodeInternal, nil)
+			return nil, rpc.Fail(ctx, log, "List followees for feed", err)
 		}
 
 		followeeIDs := make([]uuid.UUID, 0, len(followees))
@@ -66,22 +64,19 @@ func (h *feedHandler) ListFeedItems(ctx context.Context, req *connect.Request[ap
 
 	workouts, err := h.repo.ListWorkouts(ctx, opts...)
 	if err != nil {
-		log.Error("List workouts for feed", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List workouts for feed", err)
 	}
 
 	paginated, err := repo.PaginateSlice(workouts, limit, func(workout *training.Workout) (time.Time, uuid.UUID) {
 		return workout.CreatedAt, workout.ID
 	})
 	if err != nil {
-		log.Error("Paginate feed workouts", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Paginate feed workouts", err)
 	}
 
 	personalBests, err := h.personalBestsOf(ctx, paginated.Items)
 	if err != nil {
-		log.Error("Get personal bests for feed", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get personal bests for feed", err)
 	}
 
 	return &connect.Response[apiv1.ListFeedItemsResponse]{
@@ -132,8 +127,7 @@ func (h *feedHandler) MarkFeedAsSeen(ctx context.Context, _ *connect.Request[api
 	userID := xcontext.MustExtractUserID(ctx)
 
 	if err := h.repo.MarkFeedAsSeen(ctx, userID); err != nil {
-		log.Error("Mark feed as seen", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Mark feed as seen", err)
 	}
 
 	return &connect.Response[apiv1.MarkFeedAsSeenResponse]{}, nil

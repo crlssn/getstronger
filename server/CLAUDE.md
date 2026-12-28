@@ -120,7 +120,8 @@ adapted to this codebase.
 11. **Cancellation is not an application error.** At terminal layers, check
     `errors.Is(err, context.Canceled)` / `context.DeadlineExceeded` before
     logging at error level or returning a 5xx-equivalent code; a client
-    disconnect must not page anyone.
+    disconnect must not page anyone. An RPC handler gets this from `rpc.Fail`,
+    which logs an unexpected error and returns the answer to it.
 
 ## Log messages
 

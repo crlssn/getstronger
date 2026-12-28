@@ -8,10 +8,10 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/gofrs/uuid/v5"
-	"go.uber.org/zap"
 
 	apiv1 "github.com/crlssn/getstronger/server/gen/proto/api/v1"
 	"github.com/crlssn/getstronger/server/repo"
+	"github.com/crlssn/getstronger/server/rpc"
 	"github.com/crlssn/getstronger/server/rpc/parser"
 	"github.com/crlssn/getstronger/server/safe"
 	"github.com/crlssn/getstronger/server/training"
@@ -58,14 +58,12 @@ func (d *dashboard) GetDashboard(ctx context.Context, req *connect.Request[apiv1
 		repo.ListRoutinesWithPageToken(nil),
 	)
 	if err != nil {
-		log.Error("List routines for dashboard", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List routines for dashboard", err)
 	}
 
 	activePlan, err := d.sources.GetActivePlan(ctx, userID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.Error("Get active plan for dashboard", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get active plan for dashboard", err)
 	}
 
 	nextRoutine := training.NextRoutine(activePlan, routines, preferredRoutineID)
@@ -80,22 +78,19 @@ func (d *dashboard) GetDashboard(ctx context.Context, req *connect.Request[apiv1
 		repo.ListWorkoutsWithPageToken(nil),
 	)
 	if err != nil {
-		log.Error("List workouts for dashboard", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List workouts for dashboard", err)
 	}
 
 	personalBests, err := d.sources.GetPersonalBests(ctx, userID)
 	if err != nil {
-		log.Error("Get personal bests for dashboard", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get personal bests for dashboard", err)
 	}
 
 	// The listed workouts stop at dashboardListLimit, so the lifetime total is
 	// counted rather than measured off them.
 	workoutCount, err := d.sources.CountWorkouts(ctx, userID)
 	if err != nil {
-		log.Error("Count workouts for dashboard", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Count workouts for dashboard", err)
 	}
 	thisWeek := training.WeekOf(time.Now().UTC()).Summarise(workouts)
 

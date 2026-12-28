@@ -56,14 +56,12 @@ func (h *userHandler) GetUser(ctx context.Context, req *connect.Request[apiv1.Ge
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
 
-		log.Error("Get user by ID", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get user by ID", err)
 	}
 
 	followed, err := h.repo.IsUserFollowedByUserID(ctx, user, userID)
 	if err != nil {
-		log.Error("Check if user is followed", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Check if user is followed", err)
 	}
 
 	return &connect.Response[apiv1.GetUserResponse]{
@@ -85,16 +83,14 @@ func (h *userHandler) SearchUsers(ctx context.Context, req *connect.Request[apiv
 		repo.ListUsersWithPageToken(query, req.Msg.GetPagination().GetPageToken()),
 	)
 	if err != nil {
-		log.Error("Search users", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Search users", err)
 	}
 
 	pagination, err := repo.PaginateSliceWithToken(users, limit, func(user *account.User) any {
 		return repo.UserSearchPageToken{ID: user.ID}
 	})
 	if err != nil {
-		log.Error("Paginate user search results", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Paginate user search results", err)
 	}
 
 	log.Info("Searched users")
@@ -139,8 +135,7 @@ func (h *userHandler) FollowUser(ctx context.Context, req *connect.Request[apiv1
 			return nil, connect.NewError(connect.CodeNotFound, nil)
 		}
 
-		log.Error("Follow user", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Follow user", err)
 	}
 
 	h.pubSub.Publish(ctx, events.TopicFollowedUser, events.UserFollowed{
@@ -167,8 +162,7 @@ func (h *userHandler) UnfollowUser(ctx context.Context, req *connect.Request[api
 		FollowerID: userID,
 		FolloweeID: unfollowID,
 	}); err != nil {
-		log.Error("Unfollow user", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Unfollow user", err)
 	}
 
 	return &connect.Response[apiv1.UnfollowUserResponse]{
@@ -186,8 +180,7 @@ func (h *userHandler) ListFollowers(ctx context.Context, req *connect.Request[ap
 
 	followers, err := h.repo.ListFollowers(ctx, userID)
 	if err != nil {
-		log.Error("List followers", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List followers", err)
 	}
 
 	return &connect.Response[apiv1.ListFollowersResponse]{
@@ -227,14 +220,12 @@ func (h *userHandler) UpdateUserUsername(ctx context.Context, req *connect.Reque
 			return nil, rpc.Error(connect.CodeAlreadyExists, apiv1.Error_ERROR_USERNAME_TAKEN)
 		}
 
-		log.Error("Update user username", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Update user username", err)
 	}
 
 	user, err := h.repo.GetUser(ctx, repo.GetUserWithID(userID))
 	if err != nil {
-		log.Error("Get user after username update", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get user after username update", err)
 	}
 
 	log.Info("Username updated")
@@ -304,14 +295,12 @@ func (h *userHandler) updateUserPreference(ctx context.Context, preference strin
 	userID := xcontext.MustExtractUserID(ctx)
 
 	if err := h.repo.UpdateUser(ctx, userID, opt); err != nil {
-		log.Error(fmt.Sprintf("Update user %s", preference), zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, fmt.Sprintf("Update user %s", preference), err)
 	}
 
 	user, err := h.repo.GetUser(ctx, repo.GetUserWithID(userID))
 	if err != nil {
-		log.Error("Get user after preference update", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "Get user after preference update", err)
 	}
 
 	log.Info(fmt.Sprintf("User %s updated", preference))
@@ -328,8 +317,7 @@ func (h *userHandler) ListFollowees(ctx context.Context, req *connect.Request[ap
 
 	followees, err := h.repo.ListFollowees(ctx, userID)
 	if err != nil {
-		log.Error("List followees", zap.Error(err))
-		return nil, connect.NewError(connect.CodeInternal, nil)
+		return nil, rpc.Fail(ctx, log, "List followees", err)
 	}
 
 	return &connect.Response[apiv1.ListFolloweesResponse]{
