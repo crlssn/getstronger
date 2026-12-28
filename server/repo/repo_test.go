@@ -1051,6 +1051,176 @@ func (s *repoSuite) TestSoftDeleteExercise() {
 	}
 }
 
+// A block whose only exercise is deleted goes with it: an empty one stops a
+// timed routine from being guided.
+func (s *repoSuite) TestSoftDeleteExerciseDropsTheBlocksItEmpties() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	exercises := s.factory.NewExerciseSlice(3, factory.ExerciseUserID(user.ID))
+	walk, run, row := exercises[0].ID, exercises[1].ID, exercises[2].ID
+
+	routine, err := s.repo.CreateRoutine(ctx, repo.CreateRoutineParams{
+		UserID:      user.ID,
+		Name:        "Intervals",
+		ExerciseIDs: []uuid.UUID{walk, run, row},
+		Groups: []training.RoutineGroupDraft{
+			{Mode: training.RoutineGroupModeStraight, Exercises: routineExercises(walk)},
+			{Mode: training.RoutineGroupModeCircuit, Exercises: routineExercises(run, walk)},
+			{Mode: training.RoutineGroupModeStraight, Exercises: routineExercises(row)},
+		},
+	})
+	s.Require().NoError(err)
+
+	// Empty for a reason of its own, in a routine the exercise was never in.
+	untouched := s.factory.NewRoutine(factory.RoutineUserID(user.ID))
+	_, err = s.container.DB.ExecContext(ctx,
+		`INSERT INTO public.routine_groups (routine_id, position) VALUES ($1, 7)`, untouched.ID.String())
+	s.Require().NoError(err)
+	untouchedBefore := s.routineGroupExerciseIDs(untouched.ID)
+
+	s.Require().NoError(s.repo.SoftDeleteExercise(ctx, repo.SoftDeleteExerciseParams{UserID: user.ID, ExerciseID: walk}))
+
+	s.Require().Equal([][]uuid.UUID{{run}, {row}}, s.routineGroupExerciseIDs(routine.ID))
+	s.Require().Equal(untouchedBefore, s.routineGroupExerciseIDs(untouched.ID))
+
+	// A routine left with no blocks still takes an exercise.
+	for _, id := range []uuid.UUID{run, row} {
+		s.Require().NoError(s.repo.SoftDeleteExercise(ctx, repo.SoftDeleteExerciseParams{UserID: user.ID, ExerciseID: id}))
+	}
+	s.Require().Empty(s.routineGroupExerciseIDs(routine.ID))
+
+	added := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	s.Require().NoError(s.repo.AddExerciseToRoutine(ctx, s.loadExercise(added.ID), routine))
+	s.Require().Equal([][]uuid.UUID{{added.ID}}, s.routineGroupExerciseIDs(routine.ID))
+}
+
+// Deleting a block cascades to its exercises, so one being added while the
+// block empties must keep the block rather than vanish with it.
+func (s *repoSuite) TestSoftDeleteExerciseKeepsABlockBeingAddedTo() {
+	ctx := context.Background()
+	user := s.factory.NewUser()
+	walk := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	run := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+
+	routine, err := s.repo.CreateRoutine(ctx, repo.CreateRoutineParams{
+		UserID: user.ID, Name: "Intervals", ExerciseIDs: []uuid.UUID{walk.ID},
+	})
+	s.Require().NoError(err)
+	adding := s.loadExercise(run.ID)
+
+	deleted := make(chan error, 1)
+	s.Require().NoError(s.repo.NewTx(ctx, func(tx *repo.Repo) error {
+		if addErr := tx.AddExerciseToRoutine(ctx, adding, routine); addErr != nil {
+			return addErr
+		}
+
+		go func() {
+			deleted <- s.repo.SoftDeleteExercise(ctx, repo.SoftDeleteExerciseParams{UserID: user.ID, ExerciseID: walk.ID})
+		}()
+		// Long enough for the delete to reach the block and wait on this add.
+		time.Sleep(500 * time.Millisecond)
+
+		return nil
+	}))
+	s.Require().NoError(<-deleted)
+
+	s.Require().Equal([][]uuid.UUID{{run.ID}}, s.routineGroupExerciseIDs(routine.ID))
+}
+
+// A delete that fails at any step of clearing the routines undoes them all:
+// the exercise stays, in every block it was in.
+func (s *repoSuite) TestSoftDeleteExerciseRollsBackWhenARoutineCannotBeCleared() {
+	// refuseDeletes has the database raise on every delete from a table.
+	refuseDeletes := func(table string) func() {
+		ctx := context.Background()
+		_, err := s.container.DB.ExecContext(ctx, `
+CREATE FUNCTION public.refuse_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+CREATE TRIGGER refuse_delete BEFORE DELETE ON public.`+table+` FOR EACH ROW EXECUTE FUNCTION public.refuse_delete();`)
+		s.Require().NoError(err)
+
+		return func() {
+			_, err := s.container.DB.ExecContext(ctx, `DROP FUNCTION public.refuse_delete() CASCADE`)
+			s.Require().NoError(err)
+		}
+	}
+
+	requireRefused := func(err error) {
+		var pgErr *pgconn.PgError
+		s.Require().ErrorAs(err, &pgErr)
+		s.Require().Equal("P0001", pgErr.Code)
+	}
+
+	tests := []struct {
+		name string
+		// obstruct makes one step fail, and returns how to lift that.
+		obstruct   func(routineID uuid.UUID) func()
+		timeout    time.Duration
+		requireErr func(err error)
+	}{
+		{
+			name:       "err_exercise_links_not_deleted",
+			obstruct:   func(uuid.UUID) func() { return refuseDeletes("exercises_routines") },
+			timeout:    time.Minute,
+			requireErr: requireRefused,
+		},
+		{
+			name: "err_blocks_not_locked",
+			obstruct: func(routineID uuid.UUID) func() {
+				tx, err := s.container.DB.BeginTx(context.Background(), nil)
+				s.Require().NoError(err)
+				_, err = tx.ExecContext(context.Background(),
+					`SELECT 1 FROM public.routine_groups WHERE routine_id = $1 FOR UPDATE`, routineID.String())
+				s.Require().NoError(err)
+
+				return func() { s.Require().NoError(tx.Rollback()) }
+			},
+			// Long enough to reach the held lock, where the caller gives up.
+			timeout:    time.Second,
+			requireErr: func(err error) { s.Require().ErrorIs(err, context.DeadlineExceeded) },
+		},
+		{
+			name:       "err_emptied_blocks_not_deleted",
+			obstruct:   func(uuid.UUID) func() { return refuseDeletes("routine_groups") },
+			timeout:    time.Minute,
+			requireErr: requireRefused,
+		},
+	}
+
+	for _, t := range tests {
+		s.Run(t.name, func() {
+			user := s.factory.NewUser()
+			exercises := s.factory.NewExerciseSlice(2, factory.ExerciseUserID(user.ID))
+			walk, run := exercises[0].ID, exercises[1].ID
+
+			routine, err := s.repo.CreateRoutine(context.Background(), repo.CreateRoutineParams{
+				UserID:      user.ID,
+				Name:        "Intervals",
+				ExerciseIDs: []uuid.UUID{walk, run},
+				Groups: []training.RoutineGroupDraft{
+					{Mode: training.RoutineGroupModeStraight, Exercises: routineExercises(walk)},
+					{Mode: training.RoutineGroupModeCircuit, Exercises: routineExercises(run, walk)},
+				},
+			})
+			s.Require().NoError(err)
+
+			lift := t.obstruct(routine.ID)
+			ctx, cancel := context.WithTimeout(context.Background(), t.timeout)
+			defer cancel()
+			err = s.repo.SoftDeleteExercise(ctx, repo.SoftDeleteExerciseParams{UserID: user.ID, ExerciseID: walk})
+			lift()
+			t.requireErr(err)
+
+			exists, err := models.Exercises.Query(
+				models.SelectWhere.Exercises.ID.EQ(walk),
+				models.SelectWhere.Exercises.DeletedAt.IsNull(),
+			).Exists(context.Background(), bob.NewDB(s.container.DB))
+			s.Require().NoError(err)
+			s.Require().True(exists)
+			s.Require().Equal([][]uuid.UUID{{walk}, {run, walk}}, s.routineGroupExerciseIDs(routine.ID))
+		})
+	}
+}
+
 func (s *repoSuite) TestListExercises() {
 	type expected struct {
 		err           error

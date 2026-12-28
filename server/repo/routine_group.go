@@ -7,6 +7,7 @@ import (
 	"github.com/aarondl/opt/omit"
 	"github.com/aarondl/opt/omitnull"
 	"github.com/gofrs/uuid/v5"
+	"github.com/lib/pq"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/psql/sm"
 
@@ -243,6 +244,37 @@ WHERE NOT EXISTS (SELECT 1 FROM public.routine_groups WHERE routine_id = $1)`,
 		routineID, routineGroupFirstPosition, training.RoutineGroupModeStraight,
 	); err != nil {
 		return fmt.Errorf("routine group insert: %w", err)
+	}
+
+	return nil
+}
+
+// removeExerciseFromRoutines takes an exercise out of every block it is trained
+// in, and drops the blocks that leaves empty. It must run in a transaction.
+func (r *Repo) removeExerciseFromRoutines(ctx context.Context, exerciseID uuid.UUID) error {
+	rows, err := r.sqlExec().QueryContext(ctx, `
+DELETE FROM public.exercises_routines WHERE exercise_id = $1 RETURNING group_id`, exerciseID)
+	if err != nil {
+		return fmt.Errorf("routine exercise links delete: %w", err)
+	}
+
+	groupIDs, err := scanIDs(rows)
+	if err != nil {
+		return err
+	}
+
+	// Deleting a block cascades to its exercises. The lock waits out anyone
+	// adding one, and the delete is a separate statement so that it sees it.
+	if _, err = r.sqlExec().ExecContext(ctx, `
+SELECT 1 FROM public.routine_groups WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, pq.Array(groupIDs)); err != nil {
+		return fmt.Errorf("emptied routine groups lock: %w", err)
+	}
+
+	if _, err = r.sqlExec().ExecContext(ctx, `
+DELETE FROM public.routine_groups g
+WHERE g.id = ANY($1::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM public.exercises_routines er WHERE er.group_id = g.id)`, pq.Array(groupIDs)); err != nil {
+		return fmt.Errorf("emptied routine groups delete: %w", err)
 	}
 
 	return nil
