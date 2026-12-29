@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 vi.mock('@/http/requests', () => ({ getDashboard: vi.fn() }))
 
 import { getDashboard } from '@/http/requests'
-import { selectActivePlan, selectNextRoutine, useDashboardStore } from './dashboard'
+import {
+  selectActivePlan,
+  selectNextRoutine,
+  selectUpNextRoutineId,
+  useDashboardStore,
+} from './dashboard'
 
 const getDashboardMock = vi.mocked(getDashboard)
 
@@ -57,6 +62,22 @@ describe('dashboard store', () => {
     await store().load()
 
     expect(store().preferredRoutineId).toBe('')
+  })
+
+  test('puts the chosen routine up next when no plan is active', async () => {
+    await store().selectRoutine('r2')
+
+    expect(selectUpNextRoutineId(store())).toBe('r2')
+  })
+
+  test('puts the planned routine up next over the chosen one', async () => {
+    getDashboardMock.mockResolvedValue(
+      response({ nextRoutine: { id: 'r1' }, activePlan: { id: 'p1' } }),
+    )
+
+    await store().selectRoutine('r2')
+
+    expect(selectUpNextRoutineId(store())).toBe('r1')
   })
 
   test('asks for the routine the user last chose', async () => {

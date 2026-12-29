@@ -11,6 +11,7 @@ import {
   resetSeedData,
   test,
   uniqueName,
+  waitForHome,
 } from './fixtures'
 
 test.beforeAll(resetSeedData)
@@ -417,9 +418,7 @@ const addRoutineExercise = async (
 test.describe('routine lifecycle', () => {
   test.beforeEach(async ({ page }) => logIn(page))
 
-  test('creates, searches, updates, selects as up next, and deletes a routine @mutation', async ({
-    page,
-  }) => {
+  test('creates, searches, updates, and deletes a routine @mutation', async ({ page }) => {
     const routineName = uniqueName('E2E Routine')
     const updatedName = `${routineName} Updated`
 
@@ -445,9 +444,6 @@ test.describe('routine lifecycle', () => {
     await page.getByRole('button', { name: 'Save changes' }).click()
 
     await expect(page.getByRole('heading', { name: updatedName })).toBeVisible()
-    await page.getByRole('button', { name: 'Set as up next' }).click()
-    await expect(page.getByRole('status')).toContainText(`${updatedName} is up next`)
-
     await page.getByRole('button', { name: 'Delete' }).click()
     await acceptConfirmDialog(page, 'Delete')
     await expect(page).toHaveURL(/\/routines$/)
@@ -1144,6 +1140,77 @@ test.describe('plan lifecycle', () => {
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await acceptConfirmDialog(page, 'Delete plan')
     await expect(page).toHaveURL(/\/plans$/)
+  })
+
+  // A running plan overrules the athlete's own pick, so a routine's page only
+  // offers one once the plan is paused.
+  test("leaves a routine's page to the plan until it is paused @mutation", async ({ page }) => {
+    const planName = uniqueName('E2E Up Next Plan')
+    const planned = uniqueName('E2E Planned')
+    const chosen = uniqueName('E2E Chosen')
+    const routineURLs: string[] = []
+
+    for (const name of [planned, chosen]) {
+      await page.goto('/routines/create')
+      await startRoutine(page, 'Blank')
+      await page.getByLabel('Routine name').fill(name)
+      await addRoutineExercise(page)
+      await page.getByRole('button', { name: 'Create routine' }).click()
+      await expect(page).toHaveURL(/\/routines$/)
+      await page.getByLabel('Search routines').fill(name)
+      await page.getByRole('heading', { name }).click()
+      await expect(page).toHaveURL(/\/routines\/[0-9a-f-]{36}$/)
+      routineURLs.push(page.url())
+    }
+    const [plannedURL, chosenURL] = routineURLs
+
+    await page.goto('/plans/create')
+    await page.getByLabel('Plan name').fill(planName)
+    await page.getByRole('button', { name: 'Add routine' }).click()
+    const picker = page.getByRole('dialog', { name: 'Choose a routine' })
+    await picker.getByRole('button').filter({ hasText: planned }).click()
+    await expect(picker).toBeHidden()
+    await page.getByRole('button', { name: 'Create plan' }).click()
+    await expect(page.getByRole('heading', { name: planName })).toBeVisible()
+    const planURL = page.url()
+    await page.getByRole('button', { name: 'Make active' }).click()
+    await acceptConfirmDialog(page, 'Make active')
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+
+    const makeUpNext = page.getByRole('button', { name: 'Set as up next' })
+    await page.goto(plannedURL)
+    await expect(page.getByText('Up next', { exact: true })).toBeVisible()
+    await expect(makeUpNext).toHaveCount(0)
+
+    // The button is absent before the dashboard answers too, so wait for it.
+    const dashboard = page.waitForResponse(/GetDashboard$/)
+    await page.goto(chosenURL)
+    await (await dashboard).finished()
+    await expect(page.getByRole('link', { name: 'Start workout' })).toBeVisible()
+    await expect(makeUpNext).toHaveCount(0)
+
+    await page.goto(planURL)
+    await page.getByRole('button', { name: 'Pause' }).click()
+    await acceptConfirmDialog(page, 'Pause')
+    await expect(page.getByRole('button', { name: 'Make active' })).toBeVisible()
+
+    await page.goto(chosenURL)
+    await makeUpNext.click()
+    await expect(page.getByRole('status')).toContainText(`${chosen} is up next`)
+    await expect(page.getByText('Up next', { exact: true })).toBeVisible()
+
+    await page.goto('/home')
+    await expect(
+      page.getByRole('list', { name: 'Routines to train next' }).getByRole('listitem').first(),
+    ).toContainText(chosen)
+    await waitForHome(page)
+
+    await page.goto(planURL)
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await acceptConfirmDialog(page, 'Delete plan')
+    await expect(page).toHaveURL(/\/plans$/)
+    await deleteRoutine(page, planned)
+    await deleteRoutine(page, chosen)
   })
 
   // Deleting a routine is the one way a rotation changes without the athlete

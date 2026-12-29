@@ -902,8 +902,10 @@ test.describe('planned workouts and history', () => {
     await upNext.click()
 
     const stations = stationHeaders(page)
-    const stationCount = await stations.count()
+    // Read first because it waits for the session: a count does not, and the
+    // Routines page being left has expandable row menus of its own to count.
     const exercise = await openExerciseName(page)
+    const stationCount = await stations.count()
     await logFirstSet(page, exercise, '30', '6')
     await page.getByRole('button', { name: 'Complete exercise' }).click()
 

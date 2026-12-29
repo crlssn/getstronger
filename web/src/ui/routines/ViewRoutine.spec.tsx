@@ -14,12 +14,14 @@ vi.mock('@/http/requests', async (importOriginal) => ({
   getPreviousWorkoutSets: vi.fn(),
   deleteRoutine: vi.fn(),
   updateExerciseOrder: vi.fn(),
+  getDashboard: vi.fn(),
 }))
 
 import * as requests from '@/http/requests'
 import { GetPreviousWorkoutSetsResponseSchema } from '@/proto/api/v1/exercise_service_pb'
 import {
   DeleteRoutineResponseSchema,
+  GetDashboardResponseSchema,
   GetRoutineResponseSchema,
   RoutineGroupSchema,
   UpdateExerciseOrderResponseSchema,
@@ -37,6 +39,7 @@ const mocked = {
   getPreviousWorkoutSets: vi.mocked(requests.getPreviousWorkoutSets),
   deleteRoutine: vi.mocked(requests.deleteRoutine),
   updateExerciseOrder: vi.mocked(requests.updateExerciseOrder),
+  getDashboard: vi.mocked(requests.getDashboard),
 }
 
 const routine = (): MessageInitShape<typeof GetRoutineResponseSchema>['routine'] => ({
@@ -66,7 +69,8 @@ describe('ViewRoutine', () => {
     )
     mocked.deleteRoutine.mockResolvedValue(create(DeleteRoutineResponseSchema, {}))
     mocked.updateExerciseOrder.mockResolvedValue(create(UpdateExerciseOrderResponseSchema, {}))
-    useDashboardStore.setState({ preferredRoutineId: '' })
+    mocked.getDashboard.mockResolvedValue(create(GetDashboardResponseSchema, {}))
+    useDashboardStore.setState({ preferredRoutineId: '', dashboard: undefined })
     useToastStore.getState().dismiss()
     useConfirmationStore.setState({ confirmation: null, resolver: null })
   })
@@ -168,6 +172,48 @@ describe('ViewRoutine', () => {
       render()
 
       expect(await screen.findByText('Up next')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Set as up next/ })).not.toBeInTheDocument()
+    })
+
+    // A plan overrules the athlete's pick, so confirming one would be a lie.
+    test('leaves it to the plan while one runs', async () => {
+      useDashboardStore.setState({ preferredRoutineId: 'push' })
+      mocked.getDashboard.mockResolvedValue(
+        create(GetDashboardResponseSchema, {
+          activePlan: { id: 'plan-1' },
+          nextRoutine: { id: 'pull' },
+        }),
+      )
+      render()
+
+      await screen.findByRole('link', { name: /Start workout/ })
+      await waitFor(() => expect(useDashboardStore.getState().dashboard).toBeDefined())
+      expect(screen.queryByText('Up next')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Set as up next/ })).not.toBeInTheDocument()
+    })
+
+    test('marks the routine the plan trains next', async () => {
+      useDashboardStore.setState({ preferredRoutineId: 'pull' })
+      mocked.getDashboard.mockResolvedValue(
+        create(GetDashboardResponseSchema, {
+          activePlan: { id: 'plan-1' },
+          nextRoutine: { id: 'push' },
+        }),
+      )
+      render()
+
+      expect(await screen.findByText('Up next')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Set as up next/ })).not.toBeInTheDocument()
+    })
+
+    // Opened directly, the page cannot tell whether a plan runs until it asks.
+    test('claims nothing until the dashboard answers', async () => {
+      useDashboardStore.setState({ preferredRoutineId: 'push' })
+      mocked.getDashboard.mockResolvedValue(undefined)
+      render()
+
+      await screen.findByRole('link', { name: /Start workout/ })
+      expect(screen.queryByText('Up next')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Set as up next/ })).not.toBeInTheDocument()
     })
   })

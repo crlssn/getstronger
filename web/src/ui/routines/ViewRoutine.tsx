@@ -23,7 +23,7 @@ import {
   updateExerciseOrder,
 } from '@/http/requests'
 import { useConfirmationStore } from '@/stores/confirmation'
-import { useDashboardStore } from '@/stores/dashboard'
+import { selectActivePlan, selectUpNextRoutineId, useDashboardStore } from '@/stores/dashboard'
 import { usePreferencesStore } from '@/stores/preferences'
 import { usePageTitleStore } from '@/stores/pageTitle'
 import { useToastStore } from '@/stores/toasts'
@@ -52,7 +52,10 @@ export const ViewRoutine = () => {
   const leave = useLeave()
   const { id = '' } = useParams()
 
-  const preferredRoutineId = useDashboardStore((state) => state.preferredRoutineId)
+  // Until the dashboard answers, a plan may be running that this cannot see.
+  const dashboardLoaded = useDashboardStore((state) => state.dashboard !== undefined)
+  const activePlan = useDashboardStore(selectActivePlan)
+  const upNextId = useDashboardStore(selectUpNextRoutineId)
 
   const [routine, setRoutine] = useState<Routine>()
   const [previousSets, setPreviousSets] = useState<ExerciseSets[]>([])
@@ -60,6 +63,7 @@ export const ViewRoutine = () => {
   const [deleteError, setDeleteError] = useState<string>()
 
   const load = useCallback(async () => {
+    void useDashboardStore.getState().load()
     const response = await getRoutine(id)
     setRoutine(response?.routine)
     usePageTitleStore.getState().setPageTitle(response?.routine?.name ?? t('common.routine'))
@@ -204,7 +208,8 @@ export const ViewRoutine = () => {
     )
   }
 
-  const isUpNext = routine.id === preferredRoutineId
+  const isUpNext = dashboardLoaded && routine.id === upNextId
+  const canMakeUpNext = dashboardLoaded && !activePlan && !isUpNext
 
   return (
     <div className={styles.routineDetail}>
@@ -231,7 +236,7 @@ export const ViewRoutine = () => {
           >
             <PlayIcon className="size-5" aria-hidden="true" /> {t('workout.start')}
           </AppButton>
-          {!isUpNext && (
+          {canMakeUpNext && (
             <AppButton
               type="button"
               colour="secondary"
