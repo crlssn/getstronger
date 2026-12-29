@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { vibrateRestOver } from '@/native/haptics'
-import { isFocusedShellPath } from '@/router/routes'
+import { hidesTabBarPath, isFocusedShellPath } from '@/router/routes'
 import { useWorkoutStore } from '@/stores/workout'
 import { AppButton } from '@/ui/components/AppButton'
 import { cn } from '@/ui/cn'
+import { isEditingText } from '@/utils/isEditingText'
 import { isFinalCountdown, restLabel, restProgress, restRemainingSeconds } from '@/utils/restTimer'
 import { useActiveWorkout } from '@/utils/useActiveWorkout'
 import styles from './AppRestTimerBanner.module.css'
@@ -17,7 +18,9 @@ import styles from './AppRestTimerBanner.module.css'
  *
  * It is not shown on the workout screens themselves, which run their own
  * timer; this is what lets the user leave the session to look something up and
- * still be called back when the rest is over.
+ * still be called back when the rest is over. Called back means taken there,
+ * except from a form: leaving one discards what was typed, so the banner says
+ * the rest is over and leaves the going to them.
  */
 export const AppRestTimerBanner = () => {
   const { t } = useTranslation()
@@ -34,6 +37,11 @@ export const AppRestTimerBanner = () => {
 
   const remaining = restRemainingSeconds(now, endsAtMs)
   const away = !isFocusedShellPath(pathname)
+  const onForm = hidesTabBarPath(pathname)
+
+  // The workout whose rest ended over a form, until the athlete is back in it.
+  const [restOverId, setRestOverId] = useState<string>()
+  if (restOverId && (!away || remaining > 0 || restOverId !== workoutId)) setRestOverId(undefined)
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000)
@@ -52,10 +60,36 @@ export const AppRestTimerBanner = () => {
     retired.current = endsAtMs
     useWorkoutStore.getState().setRestTimer(workoutId)
     vibrateRestOver(endsAtMs)
-    if (away) void navigate(savedHref)
-  }, [now, endsAtMs, workoutId, away, savedHref, navigate])
+    if (!away) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once per rest, on what has focus as it ends
+    if (onForm || isEditingText()) setRestOverId(workoutId)
+    else void navigate(savedHref)
+  }, [now, endsAtMs, workoutId, away, onForm, savedHref, navigate])
 
-  if (remaining <= 0 || !away) return null
+  if (!away) return null
+
+  const goToWorkout = (
+    <AppButton type="link" colour="ghost" size="sm" width="auto" to={savedHref}>
+      <BoltIcon className="size-5" aria-hidden="true" /> {t('workout.goToWorkout')}
+    </AppButton>
+  )
+
+  if (restOverId) {
+    return (
+      <section className={styles.restBanner} aria-label={t('workout.restOverTitle')}>
+        <div className={styles.restBannerInner}>
+          <div className={styles.restRow}>
+            <p className={styles.restOver} role="status">
+              {t('workout.restOverTitle')}
+            </p>
+            {goToWorkout}
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  if (remaining <= 0) return null
 
   const label = restLabel(remaining)
 
@@ -72,9 +106,7 @@ export const AppRestTimerBanner = () => {
           <p className={styles.restCopy}>
             <strong aria-hidden="true">{label}</strong>
           </p>
-          <AppButton type="link" colour="ghost" size="sm" width="auto" to={savedHref}>
-            <BoltIcon className="size-5" aria-hidden="true" /> {t('workout.goToWorkout')}
-          </AppButton>
+          {goToWorkout}
         </div>
         <div className={styles.restProgress} aria-hidden="true">
           <span style={{ width: restProgress(remaining, totalSeconds) }} />
