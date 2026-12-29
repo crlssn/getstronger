@@ -83,7 +83,6 @@ describe('routes', () => {
     ['login', 'guest'],
     ['signup', 'guest'],
     ['forgot-password', 'guest'],
-    ['reset-password', 'guest'],
     ['verify-email', 'guest'],
     ['verify-email-pending', 'guest'],
     ['home', 'auth'],
@@ -92,6 +91,8 @@ describe('routes', () => {
     ['landing', 'landing'],
     ['privacy', 'public'],
     ['delete-account', 'public'],
+    // Account settings mails the link to someone who is signed in.
+    ['reset-password', 'public'],
     ['not-found', 'public'],
   ])('%s is reachable by %s', (name, access) => {
     expect(byName(name)?.access).toBe(access)
@@ -153,6 +154,7 @@ describe('hidesTabBarPath', () => {
     ['/exercises/create', true],
     ['/plans/plan-1/edit', true],
     ['/workouts/workout-1/edit', true],
+    ['/reset-password', true],
     ['/routines/routine-1', false],
     ['/workouts/workout-1', false],
     ['/home', false],

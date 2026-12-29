@@ -225,6 +225,12 @@ export const en = {
       updatePassword: 'Update password',
       updatingPassword: 'Updating the password…',
       resetDone: 'Your password has been reset',
+      unsyncedTitle: 'Reset without syncing?',
+      unsyncedBody_one:
+        '{count} change has not synced yet. Resetting your password signs you out, and it will be lost.',
+      unsyncedBody_other:
+        '{count} changes have not synced yet. Resetting your password signs you out, and they will be lost.',
+      unsyncedConfirm: 'Reset anyway',
     },
     verification: {
       eyebrow: 'One step left',
@@ -1242,6 +1248,12 @@ export const sv = {
       updatePassword: 'Uppdatera lösenordet',
       updatingPassword: 'Uppdaterar lösenordet…',
       resetDone: 'Ditt lösenord har återställts',
+      unsyncedTitle: 'Återställa utan att synka?',
+      unsyncedBody_one:
+        '{count} ändring har inte synkats än. När du återställer lösenordet loggas du ut och ändringen går förlorad.',
+      unsyncedBody_other:
+        '{count} ändringar har inte synkats än. När du återställer lösenordet loggas du ut och ändringarna går förlorade.',
+      unsyncedConfirm: 'Återställ ändå',
     },
     verification: {
       eyebrow: 'Ett steg kvar',

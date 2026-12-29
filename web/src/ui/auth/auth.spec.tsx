@@ -3,7 +3,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('@/http/requests', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/http/requests')>()),
@@ -18,8 +18,11 @@ vi.mock('@/http/requests', async (importOriginal) => ({
 import * as requests from '@/http/requests'
 import { useToastStore } from '@/stores/toasts'
 import { useAuthStore } from '@/stores/auth'
+import { useConfirmationStore } from '@/stores/confirmation'
 import { useEmailVerificationStore } from '@/stores/emailVerification'
+import { useMutationQueueStore } from '@/stores/mutationQueue'
 import { usePreferencesStore } from '@/stores/preferences'
+import { AppConfirmDialog } from '@/ui/shell/AppConfirmDialog'
 import { renderWithProviders } from '@/ui/testing'
 import { ForgotPassword } from './ForgotPassword'
 import { ResetPassword } from './ResetPassword'
@@ -329,6 +332,105 @@ describe('ResetPassword', () => {
         token: 'abc123',
       }),
     )
+  })
+
+  describe('opened while signed in', () => {
+    const { flush } = useMutationQueueStore.getState()
+    const queued = { method: 'any', request: '{}', queuedAt: '2026-12-29T12:00:00Z' }
+
+    const renderSignedIn = () =>
+      renderWithProviders(
+        <>
+          <Routes>
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/logout" element={<UserLogout />} />
+            <Route path="/login" element={<p>Login page</p>} />
+          </Routes>
+          <AppConfirmDialog />
+        </>,
+        { route: '/reset-password?token=abc123' },
+      )
+
+    const choosePassword = async () => {
+      await userEvent.type(field(/^New password/), 'password123')
+      await userEvent.type(field(/Confirm new password/), 'password123')
+      await submit(/Update password/)
+    }
+
+    beforeEach(() => {
+      useAuthStore.setState({ userId: 'user-1', accessToken: 'token', lastUserId: 'user-1' })
+      useMutationQueueStore.setState({ pending: [], flush: vi.fn(() => Promise.resolve()) })
+      useConfirmationStore.setState({ confirmation: null, resolver: null })
+      mocked.updatePassword.mockResolvedValue({} as never)
+      mocked.logout.mockResolvedValue({} as never)
+    })
+
+    afterEach(() => useMutationQueueStore.setState({ pending: [], flush }))
+
+    // The guest guard on /login would send a live session back to Home.
+    test('ends the session before asking for the new password', async () => {
+      renderSignedIn()
+      await choosePassword()
+
+      expect(await screen.findByText('Login page')).toBeInTheDocument()
+      expect(useAuthStore.getState().accessToken).toBe('')
+      expect(mocked.logout).toHaveBeenCalledTimes(1)
+      expect(useToastStore.getState().toast?.message).toBe('Your password has been reset')
+    })
+
+    test('keeps the session when the link did not work', async () => {
+      mocked.updatePassword.mockResolvedValue(undefined)
+      renderSignedIn()
+      await choosePassword()
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+      expect(useAuthStore.getState().accessToken).toBe('token')
+    })
+
+    // The reset revokes the session the queue replays with.
+    test('syncs what is queued before resetting', async () => {
+      const flushed = vi.fn(() => {
+        expect(mocked.updatePassword).not.toHaveBeenCalled()
+        useMutationQueueStore.setState({ pending: [] })
+        return Promise.resolve()
+      })
+      useMutationQueueStore.setState({ pending: [queued], flush: flushed })
+      renderSignedIn()
+      await choosePassword()
+
+      expect(await screen.findByText('Login page')).toBeInTheDocument()
+      expect(flushed).toHaveBeenCalledTimes(1)
+    })
+
+    test('resets nothing when the athlete would rather keep what did not sync', async () => {
+      useMutationQueueStore.setState({ pending: [queued] })
+      renderSignedIn()
+      await choosePassword()
+
+      expect(await screen.findByRole('dialog')).toHaveTextContent('1 change has not synced')
+      await submit('Cancel')
+
+      expect(await screen.findByRole('button', { name: 'Update password' })).toBeEnabled()
+      expect(mocked.updatePassword).not.toHaveBeenCalled()
+      expect(useMutationQueueStore.getState().pending).toEqual([queued])
+    })
+
+    test('resets anyway once the athlete accepts the loss', async () => {
+      useMutationQueueStore.setState({ pending: [queued] })
+      renderSignedIn()
+      await choosePassword()
+      await userEvent.click(await screen.findByRole('button', { name: 'Reset anyway' }))
+
+      expect(await screen.findByText('Login page')).toBeInTheDocument()
+      expect(mocked.updatePassword).toHaveBeenCalledTimes(1)
+    })
+
+    // The nav bar above carries the same words as its own heading.
+    test('leaves the heading to the nav bar', () => {
+      renderSignedIn()
+
+      expect(screen.queryByRole('heading', { name: 'Choose a new password' })).toBeNull()
+    })
   })
 })
 

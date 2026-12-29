@@ -311,8 +311,8 @@ test.describe('password reset', () => {
     await expect(page).toHaveURL(/\/login$/)
     await logInAs(page, email, password)
 
-    // This browser now holds the session the reset has to end. The pages that
-    // reset a password are for guests, so the reset itself happens elsewhere.
+    // This browser now holds the session the reset has to end, so the reset
+    // itself happens on another device.
     const other = await browser.newContext({ baseURL: new URL(page.url()).origin })
     const device = await other.newPage()
 
@@ -350,6 +350,43 @@ test.describe('password reset', () => {
     await expect(page.getByRole('alert')).toContainText(
       'That was not accepted. Check what you entered and try again.',
     )
+  })
+
+  test('changes the password from the link account settings sends @mutation', async ({ page }) => {
+    test.slow()
+
+    const email = `${uniqueName('e2e-change').replaceAll(' ', '-')}@example.com`.toLowerCase()
+    const password = 'StrongPassword123!'
+    const newPassword = 'BrandNewPassword456!'
+
+    await page.goto('/signup')
+    await page.getByLabel('Name', { exact: true }).fill('E2E Changer')
+    await page.getByLabel('Username').fill(`e2e.changer.${Date.now()}`)
+    await page.getByLabel('Email address').fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Create an account' }).click()
+    await expect(page).toHaveURL(/\/verify-email\/pending$/)
+
+    await page.goto(`/verify-email?token=${verificationToken(email)}`)
+    await expect(page).toHaveURL(/\/login$/)
+    await logInAs(page, email, password)
+
+    await page.goto('/settings/account')
+    await page.getByRole('button', { name: 'Send reset link' }).click()
+    await expect(page.getByRole('status')).toContainText(
+      'Please check your inbox to reset your password',
+    )
+
+    // Still signed in, in the browser that asked for the link.
+    await page.goto(`/reset-password?token=${passwordResetToken(email)}`)
+    await expect(page.getByRole('heading', { name: 'Choose a new password' })).toHaveCount(1)
+    await page.getByLabel('New password', { exact: true }).fill(newPassword)
+    await page.getByLabel('Confirm new password').fill(newPassword)
+    await page.getByRole('button', { name: 'Update password' }).click()
+
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(page.getByRole('status')).toContainText('Your password has been reset')
+    await logInAs(page, email, newPassword)
   })
 })
 
