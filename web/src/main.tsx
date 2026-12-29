@@ -15,16 +15,14 @@ import { RouterProvider } from 'react-router-dom'
 import { I18nextProvider } from 'react-i18next'
 
 import { i18n } from '@/i18n'
-import { refreshAccessTokenOrLogout } from '@/jwt/jwt'
+import { resumeSession } from '@/jwt/resumeSession'
 import { handOverLaunchScreen, hideLaunchScreen } from '@/native/launchScreen'
 import { initNativePlatform } from '@/native/platform'
-import posthog, { identifyUser, isPostHogConfigured } from '@/posthog'
+import posthog, { isPostHogConfigured } from '@/posthog'
 import { setNavigator } from '@/router/navigation'
 import { createRouter } from '@/router/router'
 import { warmLazyRoutesWhenIdle } from '@/router/warmRoutes'
-import { selectAuthorised, useAuthStore } from '@/stores/auth'
 import { startLocale, startTheme } from '@/stores/locale'
-import { useNotificationStore } from '@/stores/notifications'
 import { rehydrated } from '@/stores/persisted'
 
 const rootElement = document.getElementById('root')
@@ -54,14 +52,7 @@ const init = async () => {
   // and a request fired by a route loader can beat the router's own mount.
   setNavigator((to, options) => router.navigate(to, options))
 
-  if (selectAuthorised(useAuthStore.getState())) {
-    await refreshAccessTokenOrLogout()
-
-    if (selectAuthorised(useAuthStore.getState())) {
-      identifyUser(useAuthStore.getState().userId)
-      useNotificationStore.getState().pollUnreadNotifications()
-    }
-  }
+  resumeSession()
 
   console.log('App initialized')
   createRoot(rootElement, {

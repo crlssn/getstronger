@@ -248,7 +248,9 @@ export const deleteAccount = async (password: string): Promise<DeleteAccountResp
 
 export const refreshToken = async (): Promise<RefreshTokenResponse | void> => {
   const req = create(RefreshTokenRequestSchema, {})
-  return tryCatch(() => authClient.refreshToken(req))
+  return tryCatch(() => authClient.refreshToken(req, { timeoutMs: 10_000 }), {
+    rethrowTimeout: true,
+  })
 }
 
 export const signup = async (request: SignupRequest): Promise<SignupResponse | void> => {
@@ -764,6 +766,9 @@ type TryCatchOptions = {
   invalidatesSessionOnNotFound?: boolean
   onEmailNotVerified?: () => Promise<void>
   rethrow?: boolean
+  // Throws an unanswered call as Unavailable. Returning void would have
+  // retryUnauthenticated replay the expired token, and the refusal log out.
+  rethrowTimeout?: boolean
 }
 
 // Errors render inline rather than toasting, and the caller owns the inline
@@ -825,6 +830,14 @@ const tryCatch = async <T>(
     return await fn()
   } catch (error) {
     if (options.ignoreErrors) return
+
+    if (
+      options.rethrowTimeout &&
+      error instanceof ConnectError &&
+      error.code === Code.DeadlineExceeded
+    ) {
+      throw new ConnectError(error.rawMessage, Code.Unavailable, undefined, undefined, error)
+    }
 
     if (error instanceof ConnectError) {
       if (

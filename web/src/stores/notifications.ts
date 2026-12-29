@@ -94,7 +94,12 @@ export const useNotificationStore = create<NotificationState>()((set, get) => {
         if (signal?.aborted) return
 
         if (error instanceof ConnectError && error.code === Code.Unauthenticated) {
-          await refreshAccessTokenOrLogout()
+          try {
+            await refreshAccessTokenOrLogout()
+          } catch (refreshError) {
+            console.warn('Failed to refresh unread notifications', refreshError)
+            return
+          }
           if (!selectAuthorised(useAuthStore.getState())) {
             endSession()
             return

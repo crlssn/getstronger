@@ -110,6 +110,23 @@ describe('notification store', () => {
     expect(getUnreadNotificationCount).toHaveBeenCalledTimes(1)
   })
 
+  test('keeps polling when the refresh fails without ending the session', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    refreshAccessTokenOrLogout.mockRejectedValue(new ConnectError('no answer', Code.Unavailable))
+    getUnreadNotificationCount.mockRejectedValueOnce(
+      new ConnectError('token expired', Code.Unauthenticated),
+    )
+
+    store().pollUnreadNotifications()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+
+    await vi.advanceTimersByTimeAsync(60 * 1000)
+    expect(store().unreadCount).toBe(2)
+  })
+
   // Importing this store used to add the visibility listener, so it fired for
   // signed-out visitors and outlived stopUnreadNotifications.
   test('does not watch visibility until polling starts', async () => {

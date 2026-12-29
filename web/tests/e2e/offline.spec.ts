@@ -143,6 +143,24 @@ test.describe('offline mode', () => {
     await expect(failure).toHaveCount(0)
   })
 
+  // Launch used to wait for the token refresh before rendering anything, so a
+  // connection that never answered it left the splash up for good.
+  test('opens the app while the token refresh hangs', async ({ page }) => {
+    let refreshing = false
+    await page.route('**/RefreshToken', () => {
+      refreshing = true
+    })
+
+    await page.reload()
+
+    await expect(navLink(page, 'Home')).toBeVisible()
+    await expect(page.locator('#boot-splash')).toHaveCount(0)
+    expect(refreshing).toBe(true)
+
+    await navLink(page, 'Exercises').click()
+    await expect(page.locator('a[href^="/exercises/"] strong').first()).toBeVisible()
+  })
+
   // Tapping "Log in" against an unreachable server used to do nothing at all.
   test('says so when a sign-in cannot reach the server', async ({ page }, testInfo) => {
     testInfo.annotations.push(allowRuntimeErrors)

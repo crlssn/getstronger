@@ -90,4 +90,20 @@ describe('nativeFetch', () => {
     ).rejects.toMatchObject({ name: 'AbortError' })
     expect(request).not.toHaveBeenCalled()
   })
+
+  // Connect enforces a timeout only through this signal, and Android's own
+  // default is to wait forever.
+  test('rejects when the signal aborts before the native layer answers', async () => {
+    request.mockReturnValue(new Promise(() => {}))
+    const controller = new AbortController()
+
+    const response = nativeFetch('https://api.example.com/api.v1.AuthService/RefreshToken', {
+      headers: jsonHeaders,
+      method: 'POST',
+      signal: controller.signal,
+    })
+    controller.abort()
+
+    await expect(response).rejects.toMatchObject({ name: 'AbortError' })
+  })
 })
