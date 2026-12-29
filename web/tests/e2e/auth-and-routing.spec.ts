@@ -5,8 +5,10 @@ import {
   expectAccessible,
   logIn,
   logInAs,
+  newUserEmail,
   passwordResetToken,
   resetSeedData,
+  seedPassword,
   test,
   uniqueName,
   verificationToken,
@@ -413,6 +415,96 @@ test.describe('account deletion', () => {
       'That was not accepted. Check what you entered and try again.',
     )
     await expect(page).toHaveURL(/\/login$/)
+  })
+
+  // A comment notifies every earlier commenter, with the new commenter as its
+  // actor and the leaving account's workout as its subject. Once the workout
+  // is gone the list cannot show that notification, so it must not be counted.
+  test('clears what others were told about the account’s workouts @mutation', async ({
+    browser,
+    page,
+  }) => {
+    test.slow()
+    test.info().annotations.push(allowRuntimeErrors)
+
+    const leaverContext = await browser.newContext()
+    const leaver = await leaverContext.newPage()
+    const email = `${uniqueName('e2e-orphan').replaceAll(' ', '-')}@example.com`.toLowerCase()
+    const password = 'StrongPassword123!'
+
+    await leaver.goto('/signup')
+    await leaver.getByLabel('Name', { exact: true }).fill('E2E Orphan')
+    await leaver.getByLabel('Username').fill(`e2e.orphan.${Date.now()}`)
+    await leaver.getByLabel('Email address').fill(email)
+    await leaver.getByLabel('Password', { exact: true }).fill(password)
+    await leaver.getByRole('button', { name: 'Create an account' }).click()
+    await expect(leaver).toHaveURL(/\/verify-email\/pending$/)
+    await leaver.goto(`/verify-email?token=${verificationToken(email)}`)
+    await expect(leaver).toHaveURL(/\/login$/)
+    await logInAs(leaver, email, password)
+
+    const exercise = uniqueName('Orphan Press')
+    await leaver.goto('/exercises/create')
+    await leaver.locator('form input[type="text"]').first().fill(exercise)
+    await leaver.getByRole('button', { name: 'Create exercise' }).click()
+    await expect(leaver).toHaveURL(/\/exercises$/)
+
+    await leaver.goto('/workouts/quick')
+    await leaver.getByRole('button', { name: 'Choose exercise' }).click()
+    const picker = leaver.getByRole('dialog', { name: 'Add exercise' })
+    await picker.getByLabel('Search exercises').fill(exercise)
+    await picker.getByRole('button').filter({ hasText: exercise }).first().click()
+    await leaver.getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true }).fill('25')
+    await leaver.getByRole('textbox', { name: `${exercise} set 1 reps`, exact: true }).fill('8')
+    await leaver.getByRole('button', { name: 'Complete exercise' }).click()
+    await leaver.getByRole('button', { name: 'Finish workout' }).click()
+    await leaver.getByRole('dialog').getByRole('button', { name: 'Finish and save' }).click()
+    await expect(leaver).toHaveURL(/\/workouts\/[0-9a-f-]+$/)
+    const workout = new URL(leaver.url()).pathname
+
+    const comment = async (commenter: typeof page, text: string) => {
+      await commenter.goto(workout)
+      await commenter.getByLabel('Add a comment').fill(text)
+      await commenter.getByRole('button', { name: 'Post comment' }).click()
+      await expect(commenter.getByText(text, { exact: true })).toBeVisible()
+    }
+
+    // Alex starts from nothing unread, so Sam's comment below is all the
+    // badge can be counting.
+    await logIn(page)
+    await page.goto('/notifications')
+    const markAll = page.getByRole('button', { name: 'Mark all read' })
+    await markAll.click()
+    await expect(markAll).toBeHidden()
+    await comment(page, uniqueName('First'))
+
+    const samsContext = await browser.newContext()
+    const sam = await samsContext.newPage()
+    await logInAs(sam, newUserEmail, seedPassword)
+    await comment(sam, uniqueName('Second'))
+    await samsContext.close()
+
+    // Sam's comment reaches Alex off an event, not inside the request.
+    await expect(async () => {
+      await page.goto('/profile')
+      await expect(page.getByRole('link', { name: 'Notifications, 1 unread' })).toBeVisible({
+        timeout: 5_000,
+      })
+    }).toPass({ timeout: 20_000 })
+
+    await leaver.goto('/settings/account')
+    await leaver
+      .getByRole('region', { name: 'Danger zone' })
+      .getByRole('button', { name: /Delete account/ })
+      .click()
+    const sheet = leaver.getByRole('dialog')
+    await sheet.getByLabel('Confirm with your password').fill(password)
+    await sheet.getByRole('button', { name: 'Delete my account' }).click()
+    await expect(leaver).toHaveURL(/\/login$/)
+    await leaverContext.close()
+
+    await page.goto('/profile')
+    await expect(page.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible()
   })
 })
 
