@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom'
 
 import { listRoutines } from '@/http/requests'
 import { lastPerformedIn, useActivityStore } from '@/stores/activity'
-import { selectActivePlan, selectNextRoutine, useDashboardStore } from '@/stores/dashboard'
+import { selectActivePlan, selectUpNextRoutineId, useDashboardStore } from '@/stores/dashboard'
 import { AppEmptyState } from '@/ui/components/AppEmptyState'
 import { AppErrorState } from '@/ui/components/AppErrorState'
 import { AppButton } from '@/ui/components/AppButton'
@@ -36,11 +36,8 @@ export const ListRoutines = () => {
   const { t } = useTranslation()
   const { hasMorePages, currentPageToken, setFromResponse } = usePagination()
 
-  const preferredRoutineId = useDashboardStore((state) => state.preferredRoutineId)
   const activePlan = useDashboardStore(selectActivePlan)
-  const plannedRoutineId = useDashboardStore((state) => selectNextRoutine(state)?.id)
-  // A plan decides what comes next; the athlete's own pick is for when none runs.
-  const upNextId = activePlan ? plannedRoutineId : preferredRoutineId
+  const upNextId = useDashboardStore(selectUpNextRoutineId)
   const routineLastPerformed = useActivityStore((state) => state.routineLastPerformed)
 
   const [routines, setRoutines] = useState<Routine[]>([])

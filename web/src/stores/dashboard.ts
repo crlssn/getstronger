@@ -25,6 +25,10 @@ export const selectNextRoutine = (state: DashboardState): Routine | undefined =>
 export const selectActivePlan = (state: DashboardState): Plan | undefined =>
   state.dashboard?.activePlan
 
+/** A plan decides what comes next; the athlete's own pick is for when none runs. */
+export const selectUpNextRoutineId = (state: DashboardState): string | undefined =>
+  selectActivePlan(state) ? selectNextRoutine(state)?.id : state.preferredRoutineId
+
 let latestLoad = 0
 
 export const useDashboardStore = create<DashboardState>()(
