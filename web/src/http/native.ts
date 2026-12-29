@@ -24,16 +24,31 @@ export const nativeFetch: typeof globalThis.fetch = async (input, init) => {
     throw new DOMException('The operation was aborted.', 'AbortError')
   }
 
-  const response = await CapacitorHttp.request({
-    url: input instanceof Request ? input.url : String(input),
-    method: init?.method ?? 'GET',
-    headers: Object.fromEntries(headers.entries()),
-    data: decodeBody(init?.body),
-  })
+  const response = await untilAborted(
+    CapacitorHttp.request({
+      url: input instanceof Request ? input.url : String(input),
+      method: init?.method ?? 'GET',
+      headers: Object.fromEntries(headers.entries()),
+      data: decodeBody(init?.body),
+    }),
+    init?.signal,
+  )
 
   return new Response(encodeBody(response.data), {
     status: response.status,
     headers: response.headers,
+  })
+}
+
+// CapacitorHttp takes no signal, so an abort stops the wait rather than the
+// request. Connect's timeouts reach the caller only through that signal.
+function untilAborted<T>(request: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
+  if (!signal) return request
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('The operation was aborted.', 'AbortError'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    request.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
   })
 }
 
