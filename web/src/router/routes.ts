@@ -205,11 +205,13 @@ export const routes: AppRoute[] = [
     access: 'guest',
     titleKey: 'pages.resetPassword',
   },
+  // Public because account settings mails the link to someone signed in.
   {
     name: 'reset-password',
     path: '/reset-password',
-    access: 'guest',
+    access: 'public',
     titleKey: 'pages.chooseNewPassword',
+    hidesTabBar: true,
   },
 
   // Public: the app stores need a policy URL that opens without an account,

@@ -6,6 +6,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { consumeRequestError, updatePassword } from '@/http/requests'
 import posthog from '@/posthog'
 import { UpdatePasswordRequestSchema } from '@/proto/api/v1/auth_service_pb'
+import { selectAuthorised, useAuthStore } from '@/stores/auth'
+import { useConfirmationStore } from '@/stores/confirmation'
+import { useMutationQueueStore } from '@/stores/mutationQueue'
 import { useToastStore } from '@/stores/toasts'
 import { AppButton } from '@/ui/components/AppButton'
 import { AppInlineError } from '@/ui/components/AppInlineError'
@@ -13,8 +16,10 @@ import { AppPasswordInput } from '@/ui/components/AppPasswordInput'
 
 import styles from './auth.module.css'
 
+/** Chooses a new password from an emailed link, signed in or not. */
 export const ResetPassword = () => {
   const { t } = useTranslation()
+  const authorised = useAuthStore(selectAuthorised)
   const navigate = useNavigate()
   const [params] = useSearchParams()
 
@@ -22,6 +27,27 @@ export const ResetPassword = () => {
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string>()
+
+  /**
+   * Syncs what was saved offline, and asks before losing what would not go.
+   *
+   * The reset ends the session the queue replays with, and signing out empties
+   * the queue, so this has to come first.
+   */
+  const settleQueue = async (): Promise<boolean> => {
+    if (!authorised) return true
+
+    await useMutationQueueStore.getState().flush()
+    const count = useMutationQueueStore.getState().pending.length
+    if (count === 0) return true
+
+    return useConfirmationStore.getState().confirm({
+      title: t('auth.recovery.unsyncedTitle'),
+      body: t('auth.recovery.unsyncedBody', { count }),
+      confirmLabel: t('auth.recovery.unsyncedConfirm'),
+      destructive: true,
+    })
+  }
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -31,6 +57,7 @@ export const ResetPassword = () => {
     setError(undefined)
     let res
     try {
+      if (!(await settleQueue())) return
       res = await updatePassword(
         create(UpdatePasswordRequestSchema, {
           password,
@@ -48,14 +75,16 @@ export const ResetPassword = () => {
 
     posthog.capture('password_reset_completed')
     useToastStore.getState().success(t('auth.recovery.resetDone'))
-    void navigate('/login')
+    // A session still held would have the guard on /login send it Home.
+    void navigate(authorised ? '/logout' : '/login')
   }
 
   return (
     <section className={styles.view}>
       <header className={styles.intro}>
         <p className={styles.eyebrow}>{t('auth.recovery.secureEyebrow')}</p>
-        <h1>{t('auth.recovery.chooseTitle')}</h1>
+        {/* Signed in, the nav bar above already says this. */}
+        {!authorised && <h1>{t('auth.recovery.chooseTitle')}</h1>}
         <p>{t('auth.recovery.chooseIntro')}</p>
       </header>
 
