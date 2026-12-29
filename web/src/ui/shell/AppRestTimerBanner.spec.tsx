@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { act, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
+import { Link, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const haptics = vi.hoisted(() => ({ vibrateRestOver: vi.fn() }))
@@ -9,6 +10,28 @@ vi.mock('@/native/haptics', () => haptics)
 import { quickWorkoutRoutineID, useWorkoutStore } from '@/stores/workout'
 import { renderWithProviders } from '@/ui/testing'
 import { AppRestTimerBanner } from './AppRestTimerBanner'
+
+const Pathname = () => <output aria-label="Path">{useLocation().pathname}</output>
+
+/** The banner in the shell, with a field to type in and links to leave by. */
+const renderShell = (route: string) =>
+  renderWithProviders(
+    <>
+      <AppRestTimerBanner />
+      <Pathname />
+      <input aria-label="Comment" />
+      <input type="checkbox" aria-label="Public" />
+      <Link to="/home">Home</Link>
+    </>,
+    { route },
+  )
+
+const pathname = () => screen.getByLabelText('Path').textContent
+const restOver = () => screen.queryByRole('region', { name: 'Rest over' })
+const runOut = () =>
+  act(() => {
+    vi.advanceTimersByTime(3000)
+  })
 
 const now = new Date('2026-08-14T12:00:00Z')
 const inSeconds = (seconds: number) => new Date(now.getTime() + seconds * 1000).toISOString()
@@ -166,5 +189,88 @@ describe('AppRestTimerBanner', () => {
     })
 
     expect(haptics.vibrateRestOver).not.toHaveBeenCalled()
+  })
+
+  test('goes back to the workout when the rest runs out on a screen with nothing to lose', () => {
+    resting(2)
+    renderShell('/home')
+
+    runOut()
+
+    expect(pathname()).toBe('/workouts/quick')
+    expect(restOver()).not.toBeInTheDocument()
+  })
+
+  // Leaving a form discards what was typed into it, so the athlete is told
+  // rather than taken.
+  test.each([
+    '/exercises/create',
+    '/exercises/exercise-1/edit',
+    '/routines/create',
+    '/plans/plan-1/edit',
+    '/workouts/workout-1/edit',
+  ])('says the rest is over instead of leaving %s', (route) => {
+    resting(2)
+    renderShell(route)
+
+    runOut()
+
+    expect(pathname()).toBe(route)
+    expect(restOver()).toHaveTextContent('Rest over')
+    expect(screen.getByRole('link', { name: /Go to workout/ })).toHaveAttribute(
+      'href',
+      '/workouts/quick',
+    )
+    expect(haptics.vibrateRestOver).toHaveBeenCalledTimes(1)
+  })
+
+  test('says the rest is over instead of leaving a text field being typed in', () => {
+    resting(2)
+    renderShell('/workouts/workout-1')
+    screen.getByLabelText('Comment').focus()
+
+    runOut()
+
+    expect(pathname()).toBe('/workouts/workout-1')
+    expect(restOver()).toBeInTheDocument()
+  })
+
+  test('still goes back when what is focused holds no text', () => {
+    resting(2)
+    renderShell('/home')
+    screen.getByLabelText('Public').focus()
+
+    runOut()
+
+    expect(pathname()).toBe('/workouts/quick')
+  })
+
+  test('keeps saying so after the form is left, until the workout is reached', () => {
+    resting(2)
+    renderShell('/exercises/create')
+    runOut()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Home' }))
+    expect(pathname()).toBe('/home')
+    expect(restOver()).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: /Go to workout/ }))
+    expect(pathname()).toBe('/workouts/quick')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Home' }))
+    expect(restOver()).not.toBeInTheDocument()
+  })
+
+  test('stops saying so once the workout is gone', () => {
+    resting(2)
+    renderShell('/exercises/create')
+    runOut()
+    expect(restOver()).toBeInTheDocument()
+
+    act(() => {
+      useWorkoutStore.setState({ workouts: {} })
+    })
+
+    expect(restOver()).not.toBeInTheDocument()
   })
 })

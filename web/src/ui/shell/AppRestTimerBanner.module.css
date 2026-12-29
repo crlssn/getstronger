@@ -30,6 +30,10 @@
   @apply text-eyebrow font-bold uppercase text-text-inverse-muted;
 }
 
+.restOver {
+  @apply min-w-0 text-title font-extrabold text-text-inverse;
+}
+
 /* On the ink bar, so the button borrows that surface's contrast rather than
    the ghost role's. */
 .restBanner a {
