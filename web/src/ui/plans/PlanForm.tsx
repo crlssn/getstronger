@@ -24,6 +24,7 @@ import { AppSkeleton } from '@/ui/components/AppSkeleton'
 import { useSortable } from '@/utils/useSortable'
 import { formatDateTime } from '@/utils/datetime'
 import { useLeave } from '@/utils/useLeave'
+import { maxNameLength } from '@/utils/textLimits'
 import styles from './PlanForm.module.css'
 
 interface Props {
@@ -198,6 +199,7 @@ export const PlanForm = ({ planId }: Props) => {
               variant="hero"
               label={t('training.planForm.name')}
               placeholder={t('training.planForm.namePlaceholder')}
+              maxLength={maxNameLength}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />

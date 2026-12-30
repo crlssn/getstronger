@@ -15,6 +15,7 @@ import { AppInput } from '@/ui/components/AppInput'
 import { AppPasswordInput } from '@/ui/components/AppPasswordInput'
 import { usernameFromName } from '@/utils/names'
 
+import { maxNameLength } from '@/utils/textLimits'
 import styles from './auth.module.css'
 
 export const UserSignup = () => {
@@ -99,6 +100,7 @@ export const UserSignup = () => {
           type="text"
           label={t('auth.name')}
           autoComplete="name"
+          maxLength={maxNameLength}
           required
           value={name}
           onChange={(event) => onNameChange(event.target.value)}

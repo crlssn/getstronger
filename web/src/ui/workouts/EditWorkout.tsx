@@ -33,6 +33,7 @@ import { useSortable } from '@/utils/useSortable'
 import { normalizeWeightUnit } from '@/utils/weightUnits'
 import { incompleteSetCount } from '@/utils/workoutSession'
 import { useLeave } from '@/utils/useLeave'
+import { maxNoteLength } from '@/utils/textLimits'
 import styles from './EditWorkout.module.css'
 
 const localInput = "yyyy-MM-dd'T'HH:mm"
@@ -310,6 +311,7 @@ export const EditWorkout = () => {
         autosize
         aria-label={t('workout.edit.note')}
         className={styles.note}
+        maxLength={maxNoteLength}
         placeholder={t('workout.notePlaceholder')}
         rows={3}
         value={workout.note}

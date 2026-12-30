@@ -46,11 +46,10 @@ import { formatNumber } from '@/utils/numbers'
 import { usePreferencesStore } from '@/stores/preferences'
 import { groupLetter, groupRole } from '@/utils/routineGroups'
 import { parseRecording } from '@/utils/timedCircuit'
+import { maxCommentLength } from '@/utils/textLimits'
 import { workoutSummary } from '@/utils/workoutSummary'
 import { useLeave } from '@/utils/useLeave'
 import styles from './CardWorkout.module.css'
-
-const maxCommentLength = 500
 
 interface Props {
   workout: Workout

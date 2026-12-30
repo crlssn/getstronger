@@ -84,6 +84,13 @@ beforeEach(() => {
 })
 
 describe('CreateExercise', () => {
+  test('stops the name where the API would refuse it', async () => {
+    render(<CreateExercise />)
+
+    await waitFor(() => expect(mocked.listExerciseTags).toHaveBeenCalled())
+    expect(nameField()).toHaveAttribute('maxlength', '100')
+  })
+
   // Most exercises are lifts, so most of the form is already answered.
   test('starts on weight and reps', async () => {
     render(<CreateExercise />)

@@ -93,7 +93,7 @@ import {
   isExerciseSetComplete,
   spokenDuration,
 } from '@/utils/exerciseMeasurements'
-import { isNumber } from '@/utils/numbers'
+import { formatNumber, isNumber } from '@/utils/numbers'
 import { restRemainingSeconds } from '@/utils/restTimer'
 import { convertWeight, normalizeWeightUnit } from '@/utils/weightUnits'
 import { defaultRestSeconds, roleMessages } from '@/utils/routineGroups'
@@ -112,6 +112,7 @@ import {
   savedGroups,
   sessionGroups,
 } from '@/utils/workoutSession'
+import { isNoteTooLong, maxNoteLength } from '@/utils/textLimits'
 import styles from './StartWorkout.module.css'
 
 interface Session {
@@ -1057,6 +1058,14 @@ export const StartWorkout = () => {
       return
     }
 
+    // The field stops at the limit, but a draft can predate it. Queued offline,
+    // the replay would be refused and the session dropped.
+    const note = workout?.note ?? ''
+    if (isNoteTooLong(note)) {
+      setFinishError(t('workout.noteTooLong', { limit: formatNumber(maxNoteLength) }))
+      return
+    }
+
     setSubmitting(true)
     const request = create(CreateWorkoutRequestSchema, {
       exerciseSets,
@@ -1064,7 +1073,7 @@ export const StartWorkout = () => {
       finishedAt: timestampFromDate(new Date()),
       routineId: quickWorkout ? '' : routineID,
       startedAt: timestampFromDate(new Date(startedAtMs ?? Date.now())),
-      note: workout?.note ?? '',
+      note,
       planId: quickWorkout ? '' : (workout?.planId ?? ''),
       workoutName: quickWorkout ? t('workout.quick') : '',
       // The same key on every attempt, queued replay included: the server
@@ -1691,6 +1700,7 @@ export const StartWorkout = () => {
             <AppTextarea
               autosize
               id="workout-note"
+              maxLength={maxNoteLength}
               placeholder={t('workout.notePlaceholder')}
               rows={3}
               value={workout?.note ?? ''}

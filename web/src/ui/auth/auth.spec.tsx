@@ -169,6 +169,12 @@ describe('UserSignup', () => {
     expect(field('Username')).toHaveValue('alexmorgan')
   })
 
+  test('stops the name where the API would refuse it', () => {
+    renderScreen(<UserSignup />)
+
+    expect(field('Name')).toHaveAttribute('maxlength', '100')
+  })
+
   test('suggests a username from the name as it is typed', async () => {
     renderScreen(<UserSignup />)
 

@@ -243,6 +243,15 @@ describe('EditWorkout', () => {
     mocked.getWorkout.mockResolvedValue(create(GetWorkoutResponseSchema, { workout: withSets() }))
   })
 
+  test('stops the note where the API would refuse it', async () => {
+    render()
+
+    expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveAttribute(
+      'maxlength',
+      '2000',
+    )
+  })
+
   // Cancel portals into the nav bar's action slot — the same spot
   // Notifications keeps Mark all read — which only a mounted bar publishes.
   test('offers the way back in the nav bar rather than beside the update', async () => {
