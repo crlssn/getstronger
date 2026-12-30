@@ -3,6 +3,7 @@
 import { screen } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 
+import { en, sv } from '@/i18n/messages'
 import { renderWithProviders } from '@/ui/testing'
 import { PrivacyPolicy } from './PrivacyPolicy'
 
@@ -31,5 +32,19 @@ describe('PrivacyPolicy', () => {
 
     expect(screen.getByText(/Delete account/)).toBeInTheDocument()
     expect(screen.getByText(/privacy@getstronger\.studio/)).toBeInTheDocument()
+  })
+
+  // Signing out keeps drafts on purpose (stores/accountState.ts), so someone
+  // leaving a shared device must not read that it wipes them.
+  test('says unsaved workouts outlast a sign-out', () => {
+    renderWithProviders(<PrivacyPolicy />, { route: '/privacy' })
+
+    expect(
+      screen.getByText(/Signing out clears the preferences, but unsaved workouts stay/),
+    ).toBeInTheDocument()
+    expect(en.privacy.storageBody).toMatch(
+      /until you delete your account or another account signs in/,
+    )
+    expect(sv.privacy.storageBody).toMatch(/osparade träningspass ligger kvar på enheten tills/)
   })
 })
