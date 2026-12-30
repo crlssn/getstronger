@@ -928,7 +928,7 @@ export const en = {
   },
   privacy: {
     heading: 'Privacy policy',
-    updated: 'Last updated 6 September 2026.',
+    updated: 'Last updated 30 December 2026.',
     intro:
       '{brand} is a training log. This explains what it stores about you, why, and how to get rid of it.',
     collectTitle: 'What we store',
@@ -957,7 +957,7 @@ export const en = {
     rightsContact: 'Ask for a copy of your data, or anything else about this policy, at {email}.',
     storageTitle: 'Cookies and on-device storage',
     storageBody:
-      'A session cookie keeps you signed in. The app also keeps unsaved workouts and preferences on your device so it works without a connection; signing out or deleting your account clears them.',
+      'A session cookie keeps you signed in. The app also keeps unsaved workouts and preferences on your device so it works without a connection. Signing out clears the preferences, but unsaved workouts stay on the device until you delete your account or another account signs in.',
     changesTitle: 'Changes',
     changesBody:
       'If this policy changes, the date above changes with it. Material changes are announced in the app.',
@@ -1938,7 +1938,7 @@ export const sv = {
   },
   privacy: {
     heading: 'Integritetspolicy',
-    updated: 'Senast uppdaterad 6 september 2026.',
+    updated: 'Senast uppdaterad 30 december 2026.',
     intro:
       '{brand} är en träningsdagbok. Här står vad som lagras om dig, varför, och hur du blir av med det.',
     collectTitle: 'Vad vi lagrar',
@@ -1967,7 +1967,7 @@ export const sv = {
     rightsContact: 'Be om en kopia av dina uppgifter, eller fråga om policyn, på {email}.',
     storageTitle: 'Kakor och lagring på enheten',
     storageBody:
-      'En sessionskaka håller dig inloggad. Appen sparar också osparade träningspass och inställningar på din enhet så att den fungerar utan uppkoppling; att logga ut eller ta bort kontot rensar dem.',
+      'En sessionskaka håller dig inloggad. Appen sparar också osparade träningspass och inställningar på din enhet så att den fungerar utan uppkoppling. Att logga ut rensar inställningarna, men osparade träningspass ligger kvar på enheten tills du tar bort kontot eller ett annat konto loggar in.',
     changesTitle: 'Ändringar',
     changesBody:
       'Om policyn ändras uppdateras datumet ovan. Väsentliga ändringar meddelas i appen.',
