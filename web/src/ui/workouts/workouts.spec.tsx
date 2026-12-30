@@ -59,7 +59,8 @@ const workout = ({
   finishedAt = '2026-08-14T11:00:00Z',
   intensity,
   exerciseSets,
-}: Pick<WorkoutInit, 'intensity' | 'exerciseSets'> & {
+  groups,
+}: Pick<WorkoutInit, 'intensity' | 'exerciseSets' | 'groups'> & {
   id?: string
   name?: string
   finishedAt?: string
@@ -72,6 +73,7 @@ const workout = ({
     finishedAt: timestampFromDate(new Date(finishedAt)),
     intensity,
     exerciseSets,
+    groups,
   })
 
 const withSets = () =>
@@ -514,6 +516,42 @@ describe('EditWorkout', () => {
     expect(
       mocked.updateWorkout.mock.calls[0]?.[0]?.exerciseSets.map((set) => set.exercise?.id),
     ).toEqual(['bench', 'row'])
+  })
+
+  // Dragging cannot move an exercise into another block, so one with nothing
+  // in its own block to trade places with offers no handle.
+  test('offers a handle only where a block has an order to change', async () => {
+    const squat = { exercise: { id: 'squat', name: 'Squat' }, sets: [{ id: 'set-3', reps: 5 }] }
+    mocked.getWorkout.mockResolvedValue(
+      create(GetWorkoutResponseSchema, {
+        workout: workout({
+          exerciseSets: [squat, ...withSets().exerciseSets],
+          groups: [
+            { id: 'straight', exercises: [{ exercise: { id: 'squat' } }] },
+            {
+              id: 'circuit',
+              exercises: [{ exercise: { id: 'bench' } }, { exercise: { id: 'row' } }],
+            },
+          ],
+        }),
+      }),
+    )
+    render()
+
+    const handle = await screen.findByRole('button', { name: 'Reorder Bench press' })
+    expect(screen.getByRole('button', { name: 'Reorder Row' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reorder Squat' })).not.toBeInTheDocument()
+
+    handle.focus()
+    await userEvent.keyboard('{ArrowUp}')
+    screen.getByRole('button', { name: 'Reorder Row' }).focus()
+    await userEvent.keyboard('{ArrowUp}')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(mocked.updateWorkout).toHaveBeenCalled())
+    expect(
+      mocked.updateWorkout.mock.calls[0]?.[0]?.exerciseSets.map((set) => set.exercise?.id),
+    ).toEqual(['squat', 'row', 'bench'])
   })
 })
 

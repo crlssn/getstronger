@@ -31,6 +31,7 @@ import { normalizeDistanceUnit } from '@/utils/distanceUnits'
 import { isExerciseSetComplete } from '@/utils/exerciseMeasurements'
 import { useSortable } from '@/utils/useSortable'
 import { normalizeWeightUnit } from '@/utils/weightUnits'
+import { moveWithinBlock, reorderableBlocks } from '@/utils/workoutOrder'
 import { incompleteSetCount } from '@/utils/workoutSession'
 import { useLeave } from '@/utils/useLeave'
 import styles from './EditWorkout.module.css'
@@ -169,15 +170,11 @@ export const EditWorkout = () => {
     })
 
   const moveExercise = (from: number, to: number) =>
-    setWorkout((current) => {
-      if (!current) return current
-      if (to < 0 || to >= current.exerciseSets.length) return current
+    setWorkout(
+      (current) => current && { ...current, exerciseSets: moveWithinBlock(current, from, to) },
+    )
 
-      const exerciseSets = [...current.exerciseSets]
-      const [moved] = exerciseSets.splice(from, 1)
-      if (moved) exerciseSets.splice(to, 0, moved)
-      return { ...current, exerciseSets }
-    })
+  const blocks = workout ? reorderableBlocks(workout) : new Map<string, string>()
 
   // The same handle every other reorderable list in the app uses, dragged or
   // moved with the arrow keys. A pair of chevrons on the section header was a
@@ -188,9 +185,11 @@ export const EditWorkout = () => {
       ghostClass: styles.sortableGhost,
       dragClass: styles.sortableDrag,
       animation: 150,
+      // A row stays inside its own block, which is as far as the save keeps it.
+      onMove: ({ dragged, related }) => dragged.dataset.block === related.dataset.block,
       onReorder: moveExercise,
     },
-    (workout?.exerciseSets.length ?? 0) > 1,
+    blocks.size > 0,
   )
 
   // The form is only mounted with the workout in hand, so without this the
@@ -215,19 +214,24 @@ export const EditWorkout = () => {
     >
       <ol ref={order}>
         {workout.exerciseSets.map((exerciseSet, exerciseIndex) => (
-          <li key={exerciseSet.exercise?.id}>
+          <li
+            key={exerciseSet.exercise?.id}
+            data-block={blocks.get(exerciseSet.exercise?.id ?? '')}
+          >
             <div className={styles.exerciseHeading}>
               <div>
                 <h2>{exerciseSet.exercise?.name}</h2>
                 <ExerciseTags compact tags={exerciseSet.exercise?.tags} />
               </div>
-              <div className={styles.moveActions}>
-                <AppIconButton
-                  className={styles.dragHandle}
-                  icon={Bars3Icon}
-                  label={t('training.planForm.reorder', { name: exerciseSet.exercise?.name })}
-                />
-              </div>
+              {blocks.has(exerciseSet.exercise?.id ?? '') && (
+                <div className={styles.moveActions}>
+                  <AppIconButton
+                    className={styles.dragHandle}
+                    icon={Bars3Icon}
+                    label={t('training.planForm.reorder', { name: exerciseSet.exercise?.name })}
+                  />
+                </div>
+              )}
             </div>
 
             {/* The same table the session was logged in. It used to be a
