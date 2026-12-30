@@ -1,15 +1,19 @@
 package repo
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/aarondl/opt/omit"
 	"github.com/aarondl/opt/omitnull"
 	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/psql"
 	"github.com/stephenafamo/bob/dialect/psql/sm"
+	"github.com/stephenafamo/bob/dialect/psql/um"
 
 	"github.com/crlssn/getstronger/server/gen/models"
 	"github.com/crlssn/getstronger/server/safe"
@@ -262,6 +266,105 @@ func appendWorkoutGroup(
 	}
 
 	return occurrences, nil
+}
+
+// reorderBlockExercises stores the order an edit lists the exercises in, block
+// by block: the flat list it submits cannot move one to another block.
+func reorderBlockExercises(ctx context.Context, tx *Repo, workout *training.Workout, exerciseSets []ExerciseSet) error {
+	groups, err := tx.ListWorkoutGroups(ctx, workout.ID)
+	if err != nil {
+		return err
+	}
+
+	ranks := submittedRanks(workout.Sets, exerciseSets)
+	for _, group := range groups[workout.ID] {
+		reordered := reorderedOccurrences(group.Exercises, ranks)
+		if slices.Equal(reordered, group.Exercises) {
+			continue
+		}
+
+		if err = storeOccurrenceOrder(ctx, tx.bobExec(), group.ID, reordered); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// submittedRanks is where an edit lists each stored occurrence's exercise. One
+// trained in several blocks has none: the list names it once, which cannot say
+// where it goes in each of them.
+func submittedRanks(stored []*training.Set, exerciseSets []ExerciseSet) map[uuid.UUID]int {
+	trainedIn := make(map[uuid.UUID][]uuid.UUID, len(exerciseSets))
+	for _, set := range stored {
+		if set.OccurrenceID.IsNil() || slices.Contains(trainedIn[set.ExerciseID], set.OccurrenceID) {
+			continue
+		}
+
+		trainedIn[set.ExerciseID] = append(trainedIn[set.ExerciseID], set.OccurrenceID)
+	}
+
+	ranks := make(map[uuid.UUID]int, len(exerciseSets))
+	for index, exerciseSet := range exerciseSets {
+		if occurrences := trainedIn[exerciseSet.ExerciseID]; len(occurrences) == 1 {
+			ranks[occurrences[0]] = index
+		}
+	}
+
+	return ranks
+}
+
+// reorderedOccurrences sorts a block's ranked occurrences among the places they
+// hold between them, leaving every other occurrence where it is.
+func reorderedOccurrences(
+	occurrences []training.WorkoutGroupOccurrence, ranks map[uuid.UUID]int,
+) []training.WorkoutGroupOccurrence {
+	places := make([]int, 0, len(occurrences))
+	ranked := make([]training.WorkoutGroupOccurrence, 0, len(occurrences))
+	for place, occurrence := range occurrences {
+		if _, ok := ranks[occurrence.ID]; ok {
+			places = append(places, place)
+			ranked = append(ranked, occurrence)
+		}
+	}
+
+	slices.SortStableFunc(ranked, func(left, right training.WorkoutGroupOccurrence) int {
+		return cmp.Compare(ranks[left.ID], ranks[right.ID])
+	})
+
+	reordered := slices.Clone(occurrences)
+	for index, place := range places {
+		reordered[place] = ranked[index]
+	}
+
+	return reordered
+}
+
+// storeOccurrenceOrder numbers a block's occurrences in this order. They move
+// aside first, since no two may hold one position even between statements.
+func storeOccurrenceOrder(
+	ctx context.Context, exec bob.Executor, groupID uuid.UUID, occurrences []training.WorkoutGroupOccurrence,
+) error {
+	const aside = 1_000_000
+
+	position := models.WorkoutGroupExercises.Columns.Position
+	if _, err := models.WorkoutGroupExercises.Update(
+		um.SetCol(position.Name()).To(position.OP("+", psql.Arg(aside))),
+		models.UpdateWhere.WorkoutGroupExercises.WorkoutGroupID.EQ(groupID),
+	).Exec(ctx, exec); err != nil {
+		return fmt.Errorf("workout group exercises move aside: %w", err)
+	}
+
+	for index, occurrence := range occurrences {
+		if _, err := models.WorkoutGroupExercises.Update(
+			models.WorkoutGroupExerciseSetter{Position: omit.From(safe.Int32FromInt(index))}.UpdateMod(),
+			models.UpdateWhere.WorkoutGroupExercises.ID.EQ(occurrence.ID),
+		).Exec(ctx, exec); err != nil {
+			return fmt.Errorf("workout group exercise reposition: %w", err)
+		}
+	}
+
+	return nil
 }
 
 // setOccurrencesOf reads the blocks a workout's stored sets belong to, so an

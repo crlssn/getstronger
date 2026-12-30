@@ -902,8 +902,10 @@ test.describe('planned workouts and history', () => {
     await upNext.click()
 
     const stations = stationHeaders(page)
-    const stationCount = await stations.count()
+    // The routines page's menus match the station locator too, so nothing is
+    // counted until the session has opened an exercise.
     const exercise = await openExerciseName(page)
+    const stationCount = await stations.count()
     await logFirstSet(page, exercise, '30', '6')
     await page.getByRole('button', { name: 'Complete exercise' }).click()
 

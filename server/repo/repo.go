@@ -1024,8 +1024,25 @@ func ListWorkoutsLoadLikes() ListWorkoutsOpt {
 func ListWorkoutsLoadSets() ListWorkoutsOpt {
 	return func() ([]bob.Mod[*dialect.SelectQuery], error) {
 		return []bob.Mod[*dialect.SelectQuery]{
-			models.SelectThenLoad.Workout.Sets(models.Preload.Set.Exercise()),
+			models.SelectThenLoad.Workout.Sets(workoutSetsLoader()...),
 		}, nil
+	}
+}
+
+// workoutSetsLoader reads a workout's sets with their exercises, in the order
+// its blocks hold them. Sets no block holds come last, in the order stored.
+func workoutSetsLoader() []bob.Mod[*dialect.SelectQuery] {
+	return []bob.Mod[*dialect.SelectQuery]{
+		models.Preload.Set.Exercise(),
+		sm.LeftJoin(models.WorkoutGroupExercises.Name()).
+			On(models.WorkoutGroupExercises.Columns.ID.EQ(models.Sets.Columns.WorkoutGroupExerciseID)),
+		sm.LeftJoin(models.WorkoutGroups.Name()).
+			On(models.WorkoutGroups.Columns.ID.EQ(models.WorkoutGroupExercises.Columns.WorkoutGroupID)),
+		sm.OrderBy(models.WorkoutGroups.Columns.Position).Asc(),
+		sm.OrderBy(models.WorkoutGroupExercises.Columns.Position).Asc(),
+		sm.OrderBy(models.Sets.Columns.CreatedAt).Asc(),
+		sm.OrderBy(models.Sets.Columns.Position).Asc(),
+		sm.OrderBy(models.Sets.Columns.ID).Asc(),
 	}
 }
 
@@ -1187,7 +1204,7 @@ func GetWorkoutWithIdempotencyKey(key uuid.UUID) GetWorkoutOpt {
 // sets loader for the same reason as ListWorkoutsLoadSets.
 func GetWorkoutLoadSets() GetWorkoutOpt {
 	return func() bob.Mod[*dialect.SelectQuery] {
-		return models.SelectThenLoad.Workout.Sets(models.Preload.Set.Exercise())
+		return models.SelectThenLoad.Workout.Sets(workoutSetsLoader()...)
 	}
 }
 
@@ -2173,6 +2190,10 @@ func (r *Repo) UpdateWorkoutSets(ctx context.Context, p UpdateWorkoutSetsParams)
 		// session was structured.
 		occurrences := setOccurrencesOf(workout.Sets)
 		storedOccurrences := storedSetOccurrencesOf(workout.Sets)
+
+		if err = reorderBlockExercises(ctx, tx, workout, p.ExerciseSets); err != nil {
+			return err
+		}
 
 		if err = addIntroducedExercisesToBlocks(ctx, tx, workout.ID, p.ExerciseSets, occurrences); err != nil {
 			return err

@@ -381,11 +381,8 @@ func WorkoutComment(comment *training.WorkoutComment) *apiv1.WorkoutComment {
 	return c
 }
 
-// setsInLoggedOrder puts a workout's sets back in the order they were logged.
-// Every set of a workout is written in one transaction and so shares created_at
-// to the microsecond, which leaves the row order to the planner; position is
-// what records it. Sorting on position alone, and stably, leaves each exercise
-// where its first set arrived while ordering that exercise's own sets.
+// setsInLoggedOrder puts each exercise's sets in the order they were logged.
+// The sort is stable, so the exercises keep the order the store read them in.
 func setsInLoggedOrder(sets []*training.Set) []*training.Set {
 	ordered := slices.Clone(sets)
 	slices.SortStableFunc(ordered, func(left, right *training.Set) int {
