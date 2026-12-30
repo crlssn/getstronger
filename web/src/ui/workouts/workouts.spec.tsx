@@ -7,6 +7,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
+import Sortable from 'sortablejs'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('@/http/requests', async (importOriginal) => ({
@@ -552,6 +553,44 @@ describe('EditWorkout', () => {
     expect(
       mocked.updateWorkout.mock.calls[0]?.[0]?.exerciseSets.map((set) => set.exercise?.id),
     ).toEqual(['squat', 'row', 'bench'])
+  })
+
+  // jsdom has no drag, so SortableJS is asked what it would allow.
+  test('keeps a dragged exercise inside its block', async () => {
+    const sortable = vi.spyOn(Sortable, 'create')
+    const [bench, row] = withSets().exerciseSets
+    const squat = { exercise: { id: 'squat', name: 'Squat' }, sets: [{ id: 'set-3', reps: 5 }] }
+    const press = { exercise: { id: 'press', name: 'Press' }, sets: [{ id: 'set-4', reps: 5 }] }
+    mocked.getWorkout.mockResolvedValue(
+      create(GetWorkoutResponseSchema, {
+        workout: workout({
+          exerciseSets: [squat, press, bench, row].filter((set) => set !== undefined),
+          groups: [
+            {
+              id: 'first',
+              exercises: [{ exercise: squat.exercise }, { exercise: press.exercise }],
+            },
+            {
+              id: 'second',
+              exercises: [{ exercise: { id: 'bench' } }, { exercise: { id: 'row' } }],
+            },
+          ],
+        }),
+      }),
+    )
+    render()
+
+    const rowOf = async (name: string) =>
+      (await screen.findByRole('button', { name: `Reorder ${name}` })).closest('li')
+    const dragged = await rowOf('Squat')
+    await waitFor(() => expect(sortable).toHaveBeenCalled())
+    const { onMove } = sortable.mock.calls.at(-1)?.[1] as unknown as {
+      onMove: (move: { dragged: Element | null; related: Element | null }) => boolean
+    }
+    const allows = async (name: string) => onMove({ dragged, related: await rowOf(name) })
+
+    expect(await allows('Press')).toBe(true)
+    expect(await allows('Bench press')).toBe(false)
   })
 })
 

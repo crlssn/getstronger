@@ -2,11 +2,16 @@ package repo_test
 
 import (
 	"context"
+	"math"
 	"slices"
 	"time"
 
+	"github.com/aarondl/opt/omit"
 	"github.com/gofrs/uuid/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/stephenafamo/bob"
 
+	"github.com/crlssn/getstronger/server/gen/models"
 	"github.com/crlssn/getstronger/server/repo"
 	"github.com/crlssn/getstronger/server/testing/factory"
 	"github.com/crlssn/getstronger/server/training"
@@ -55,6 +60,42 @@ func (s *repoSuite) TestUpdateWorkoutSetsLeavesAnExerciseOfSeveralBlocksInPlace(
 
 	s.reorderWorkout(workoutID, walk, sprint, run)
 	s.Require().Equal([][]uuid.UUID{{walk}, {sprint, walk, run}}, s.blockExercises(ctx, workoutID))
+}
+
+// An order the store cannot write fails the whole edit rather than saving the
+// sets under the old one. A position at the column's limit is what refuses it.
+func (s *repoSuite) TestUpdateWorkoutSetsSavesNothingWhenTheOrderIsRefused() {
+	ctx := context.Background()
+	userID, exerciseIDs := s.newExercises(2)
+	press, squat := exerciseIDs[0], exerciseIDs[1]
+	workoutID := s.newBlockedWorkout(userID, []uuid.UUID{press, squat})
+
+	_, err := models.WorkoutGroupExercises.Update(
+		models.WorkoutGroupExerciseSetter{Position: omit.From(int32(math.MaxInt32))}.UpdateMod(),
+		models.UpdateWhere.WorkoutGroupExercises.ExerciseID.EQ(squat),
+	).Exec(ctx, bob.NewDB(s.container.DB))
+	s.Require().NoError(err)
+
+	err = s.repo.UpdateWorkoutSets(ctx, repo.UpdateWorkoutSetsParams{
+		WorkoutID: workoutID,
+		ExerciseSets: []repo.ExerciseSet{
+			{ExerciseID: squat, Sets: []repo.Set{{Reps: 12}}},
+			{ExerciseID: press, Sets: []repo.Set{{Reps: 12}}},
+		},
+	})
+
+	const numericValueOutOfRange = "22003"
+	var pgErr *pgconn.PgError
+	s.Require().ErrorAs(err, &pgErr)
+	s.Require().Equal(numericValueOutOfRange, pgErr.Code)
+	s.Require().Equal([][]uuid.UUID{{press, squat}}, s.blockExercises(ctx, workoutID))
+
+	workout, err := s.repo.GetWorkout(ctx, repo.GetWorkoutWithID(workoutID), repo.GetWorkoutLoadSets())
+	s.Require().NoError(err)
+	s.Require().Len(workout.Sets, 2)
+	for _, set := range workout.Sets {
+		s.Require().EqualValues(5, set.Reps)
+	}
 }
 
 // The rows are written against the blocks' order, which is what reused space
