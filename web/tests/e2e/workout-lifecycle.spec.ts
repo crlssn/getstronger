@@ -1077,9 +1077,9 @@ test.describe('planned workouts and history', () => {
     await expect(rounds).toHaveCount(6)
     await expect(rounds.first()).toContainText('Walk')
     await expect(rounds.first()).toContainText(/2:00/)
-    await expect(rounds.first()).toContainText(/0\.1\d km/)
+    await expect(rounds.first()).toContainText(/1\d\d m/)
     await expect(rounds.last()).toContainText('Run')
-    await expect(rounds.last()).toContainText(/0\.7\d km/)
+    await expect(rounds.last()).toContainText(/7\d\d m/)
 
     // The same route read in miles, once that is what the athlete prefers.
     const distanceUnit = () => page.getByRole('group', { name: 'Preferred distance unit' })
