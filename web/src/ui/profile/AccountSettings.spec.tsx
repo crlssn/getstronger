@@ -83,6 +83,12 @@ describe('AccountSettings', () => {
     expect(screen.getByText('alex@example.com')).toBeInTheDocument()
   })
 
+  test('stops the name where the API would refuse it', async () => {
+    render()
+
+    expect((await fields()).name).toHaveAttribute('maxlength', '100')
+  })
+
   // The screen has nothing to show until the account answers, and a fetch that
   // fails leaves a dead end without a way to ask again.
   describe('when the account does not load', () => {

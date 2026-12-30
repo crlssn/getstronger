@@ -39,6 +39,7 @@ import {
   withGroup,
 } from '@/utils/routineGroups'
 import { trackingOptions } from '@/utils/routinePrescription'
+import { maxNameLength } from '@/utils/textLimits'
 import styles from './RoutineForm.module.css'
 
 /** Which sheet is open, and what it is open about. */
@@ -189,6 +190,7 @@ export const RoutineForm = ({
         label={t('routine.form.name')}
         value={name}
         type="text"
+        maxLength={maxNameLength}
         required
         autoComplete="off"
         placeholder={t('routine.form.namePlaceholder')}

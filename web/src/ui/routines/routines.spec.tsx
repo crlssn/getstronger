@@ -333,6 +333,13 @@ describe('CreateRoutine', () => {
   const openExercise = (name: string) =>
     userEvent.click(screen.getByRole('button', { name: `Exercise settings: ${name}` }))
 
+  test('stops the name where the API would refuse it', async () => {
+    render()
+    await startFrom(/^Blank/)
+
+    expect(screen.getByLabelText('Routine name')).toHaveAttribute('maxlength', '100')
+  })
+
   // A routine with no name or no exercises is not a routine yet.
   test('will not save until it has a name and an exercise', async () => {
     render()

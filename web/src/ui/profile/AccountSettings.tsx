@@ -26,6 +26,7 @@ import { AppInput } from '@/ui/components/AppInput'
 import { AppPasswordInput } from '@/ui/components/AppPasswordInput'
 import { AppSheet, SheetAction } from '@/ui/components/AppSheet'
 import { AppSkeleton } from '@/ui/components/AppSkeleton'
+import { maxNameLength } from '@/utils/textLimits'
 import styles from './AccountSettings.module.css'
 
 const usernamePattern = '[A-Za-z0-9._]+'
@@ -208,6 +209,7 @@ export const AccountSettings = () => {
               type="text"
               label={t('auth.name')}
               autoComplete="name"
+              maxLength={maxNameLength}
               required
               value={draft.name}
               onChange={(event) =>

@@ -356,6 +356,7 @@ export const en = {
     completePartialSets_other: 'Complete {count} partial sets',
     logOneSetToFinish: 'Log at least one set to finish',
     logCompleteSet: 'Log at least one complete set before finishing',
+    noteTooLong: 'The workout note can be up to {limit} characters. Shorten it, then finish again.',
     saveFailed: 'Workout could not be saved. Check your connection and try again.',
     savedWithoutId: 'Workout was saved without an ID. Refresh your workouts to open it.',
     savedNotOpened: 'Workout saved, but it could not be opened. Tap Finish workout to retry.',
@@ -1372,6 +1373,7 @@ export const sv = {
     completePartialSets_other: 'Slutför {count} påbörjade set',
     logOneSetToFinish: 'Logga minst ett set för att avsluta',
     logCompleteSet: 'Logga minst ett fullständigt set innan du avslutar',
+    noteTooLong: 'Anteckningen får vara högst {limit} tecken. Korta den och avsluta sedan igen.',
     saveFailed: 'Träningspasset kunde inte sparas. Kontrollera din anslutning och försök igen.',
     savedWithoutId:
       'Träningspasset sparades men saknar id. Ladda om dina träningspass för att öppna det.',

@@ -1626,6 +1626,52 @@ describe('StartWorkout', () => {
       expect(haptics.haptic).not.toHaveBeenCalledWith('workoutSaved')
     })
 
+    test('stops the note where the API would refuse it', async () => {
+      const user = userEvent.setup()
+      await renderWorkout()
+      await completeBothExercises(user)
+
+      await user.click(screen.getByRole('button', { name: 'Finish workout' }))
+
+      expect(screen.getByRole('textbox', { name: /Workout note/ })).toHaveAttribute(
+        'maxlength',
+        '2000',
+      )
+    })
+
+    // A draft from before the field had a limit can hold more than the API
+    // takes. Queued offline, the replay is refused and the session is lost.
+    test.each([
+      ['online', () => mocked.createWorkout.mockRejectedValue(new Error('note too long'))],
+      [
+        'offline',
+        () =>
+          mocked.createWorkout.mockRejectedValue(
+            ConnectError.from(new TypeError('Failed to fetch')),
+          ),
+      ],
+    ])('names a note too long to save and keeps the draft, %s', async (_, refuse) => {
+      refuse()
+      mocked.getRoutine.mockResolvedValue(routineOf('Push Day', [benchPress]))
+      const user = userEvent.setup()
+      await renderWorkout()
+
+      await logFirstSet(user)
+      act(() => useWorkoutStore.getState().setNote(routineID, 'x'.repeat(2001)))
+      await user.click(primaryAction())
+      await user.click(await screen.findByRole('button', { name: 'Finish workout' }))
+      await user.click(screen.getByRole('button', { name: 'Finish and save' }))
+
+      expect(
+        await screen.findByText(
+          'The workout note can be up to 2,000 characters. Shorten it, then finish again.',
+        ),
+      ).toBeInTheDocument()
+      expect(mocked.createWorkout).not.toHaveBeenCalled()
+      expect(useMutationQueueStore.getState().pending).toHaveLength(0)
+      expect(useWorkoutStore.getState().workouts[routineID]?.note).toHaveLength(2001)
+    })
+
     test('warns that exercises are unfinished when finishing early', async () => {
       const user = userEvent.setup()
       await renderWorkout()

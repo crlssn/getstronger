@@ -398,6 +398,12 @@ describe('PlanForm', () => {
     await userEvent.click(await screen.findByRole('button', { name }))
   }
 
+  test('stops the name where the API would refuse it', async () => {
+    render()
+
+    expect(await screen.findByRole('textbox')).toHaveAttribute('maxlength', '100')
+  })
+
   test('will not save until it has a name and a routine', async () => {
     render()
 

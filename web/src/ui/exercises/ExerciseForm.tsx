@@ -13,6 +13,7 @@ import { AppOptionalAction } from '@/ui/components/AppOptionalAction'
 import { ExerciseLibrarySheet } from '@/ui/exercises/ExerciseLibrarySheet'
 import { ExerciseMeasurementSettings } from '@/ui/exercises/ExerciseMeasurementSettings'
 import { ExerciseTagsInput } from '@/ui/exercises/ExerciseTagsInput'
+import { maxNameLength } from '@/utils/textLimits'
 import styles from './ExerciseForm.module.css'
 
 export interface ExerciseFormValues {
@@ -79,6 +80,7 @@ export const ExerciseForm = ({
         label={t('exercise.name')}
         value={values.name}
         type="text"
+        maxLength={maxNameLength}
         required
         onChange={(event) => update({ name: event.target.value })}
       />
