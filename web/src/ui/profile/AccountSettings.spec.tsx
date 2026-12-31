@@ -167,6 +167,22 @@ describe('AccountSettings', () => {
       expect(mocked.updateUserUsername).not.toHaveBeenCalled()
     })
 
+    test('keeps the typed name when it is refused', async () => {
+      mocked.updateUserName.mockResolvedValue(undefined)
+      render()
+
+      const form = await fields()
+      await userEvent.clear(form.name)
+      await userEvent.type(form.name, 'Alexandra Morgan')
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your details')
+      expect(mocked.updateUserName).toHaveBeenCalledWith('Alexandra Morgan')
+      expect(form.name).toHaveValue('Alexandra Morgan')
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+      expect(useToastStore.getState().toast).toBeNull()
+    })
+
     // A refused username must not roll back a name that already landed, and
     // the draft stays on screen to be corrected.
     test('keeps a saved name when the username is refused', async () => {

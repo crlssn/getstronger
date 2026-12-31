@@ -183,6 +183,30 @@ describe('UserView', () => {
       await waitFor(() => expect(mocked.unfollowUser).toHaveBeenCalledWith(them))
     })
 
+    test('says so and still offers to follow when the follow is refused', async () => {
+      mocked.followUser.mockResolvedValue(undefined)
+      render()
+
+      await userEvent.click(await screen.findByRole('button', { name: /Follow Alex Morgan/ }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+      expect(mocked.followUser).toHaveBeenCalledWith(them)
+      expect(screen.getByRole('button', { name: /Follow Alex Morgan/ })).toBeInTheDocument()
+    })
+
+    test('says so and still offers to unfollow when the unfollow is refused', async () => {
+      mocked.getUser.mockResolvedValue(profile(true))
+      mocked.unfollowUser.mockResolvedValue(undefined)
+      render()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Profile actions' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: /Unfollow Alex Morgan/ }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+      expect(mocked.unfollowUser).toHaveBeenCalledWith(them)
+      expect(screen.getByRole('button', { name: 'Profile actions' })).toBeInTheDocument()
+    })
+
     // Following yourself is not a thing, so neither control belongs there.
     test('offers neither on your own profile', async () => {
       mocked.getUser.mockResolvedValue(profile(false, me))
