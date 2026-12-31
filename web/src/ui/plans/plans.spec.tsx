@@ -453,6 +453,21 @@ describe('PlanForm', () => {
     expect(useToastStore.getState().toast).not.toBeNull()
   })
 
+  test('stays put when the create is refused', async () => {
+    const createPlan = vi.spyOn(usePlanStore.getState(), 'create').mockResolvedValue(undefined)
+    render()
+
+    await userEvent.type(await screen.findByRole('textbox'), 'Upper lower')
+    await addRoutine(/Push day/)
+    await userEvent.click(screen.getByRole('button', { name: 'Create plan' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(createPlan).toHaveBeenCalled()
+    expect(screen.getByRole('textbox')).toHaveValue('Upper lower')
+    expect(screen.getByRole('button', { name: 'Remove Push day' })).toBeInTheDocument()
+    expect(useToastStore.getState().toast).toBeNull()
+  })
+
   // Three routines called Upper Body with the same "3 exercises" subtitle are
   // impossible to tell apart, so the picker says when each was last trained.
   test('says when each routine was last trained', async () => {
@@ -588,6 +603,21 @@ describe('PlanForm', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
       await waitFor(() => expect(update).toHaveBeenCalledWith('plan-1', 'Push pull legs', ['pull']))
+    })
+
+    test('stays put when the save is refused', async () => {
+      const update = vi.spyOn(usePlanStore.getState(), 'update').mockResolvedValue(undefined)
+      render('plan-1')
+
+      const field = await screen.findByDisplayValue('Push pull legs')
+      await userEvent.clear(field)
+      await userEvent.type(field, 'Upper lower')
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+      expect(update).toHaveBeenCalled()
+      expect(field).toHaveValue('Upper lower')
+      expect(useToastStore.getState().toast).toBeNull()
     })
   })
 })

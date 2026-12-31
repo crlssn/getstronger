@@ -592,6 +592,19 @@ describe('CardWorkout', () => {
       expect(useToastStore.getState().toast).not.toBeNull()
     })
 
+    test('keeps the workout and says so when the deletion is refused', async () => {
+      mocked.deleteWorkout.mockResolvedValue(undefined)
+      render(<CardWorkout compact={false} workout={withSets()} />)
+
+      await deleteViaMenu()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+      expect(mocked.deleteWorkout).toHaveBeenCalledWith('workout-1')
+      expect(screen.getByRole('table', { name: /Bench press/ })).toBeInTheDocument()
+      expect(screen.queryByText('home')).not.toBeInTheDocument()
+      expect(useToastStore.getState().toast).toBeNull()
+    })
+
     test('does nothing when the deletion is declined', async () => {
       render(<CardWorkout compact={false} workout={workout()} />)
 

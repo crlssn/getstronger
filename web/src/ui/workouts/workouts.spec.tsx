@@ -318,6 +318,22 @@ describe('EditWorkout', () => {
     expect(await screen.findByText('workout')).toBeInTheDocument()
   })
 
+  test('stays put when the save is refused', async () => {
+    mocked.updateWorkout.mockResolvedValue(undefined)
+    render()
+
+    const weight = await screen.findByDisplayValue('100')
+    await userEvent.clear(weight)
+    await userEvent.type(weight, '110')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(mocked.updateWorkout).toHaveBeenCalled()
+    expect(screen.getByDisplayValue('110')).toBeInTheDocument()
+    expect(screen.queryByText('workout')).not.toBeInTheDocument()
+    expect(useToastStore.getState().toast).toBeNull()
+  })
+
   // Counted by their remove controls: the editor renders the runner's table
   // now, where the row is a row rather than a block under a "SET 1" heading.
   test('adds and removes sets', async () => {

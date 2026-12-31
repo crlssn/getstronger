@@ -288,6 +288,22 @@ describe('UpdateExercise', () => {
     expect(await screen.findByText('detail')).toBeInTheDocument()
   })
 
+  test('stays put when the save is refused', async () => {
+    mocked.updateExercise.mockResolvedValue(undefined)
+    render(<UpdateExercise />, '/exercises/exercise-1/edit')
+
+    const field = await screen.findByDisplayValue('Bench press')
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Incline press')
+    await userEvent.click(submit('Save changes'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(mocked.updateExercise).toHaveBeenCalled()
+    expect(nameField()).toHaveValue('Incline press')
+    expect(screen.queryByText('detail')).not.toBeInTheDocument()
+    expect(useToastStore.getState().toast).toBeNull()
+  })
+
   // Changing what a logged exercise measures would restate its history in units
   // it was never recorded in, so the backend refuses it and the form never
   // offers it.

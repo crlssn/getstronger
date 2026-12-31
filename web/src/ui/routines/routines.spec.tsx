@@ -385,6 +385,22 @@ describe('CreateRoutine', () => {
     expect(useToastStore.getState().toast).not.toBeNull()
   })
 
+  test('stays put when the create is refused', async () => {
+    mocked.createRoutine.mockResolvedValue(undefined)
+    render()
+    await startFrom(/^Blank/)
+
+    await userEvent.type(screen.getByLabelText('Routine name'), 'Upper body')
+    await addExercise(/Bench press/)
+    await userEvent.click(screen.getByRole('button', { name: 'Create routine' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(mocked.createRoutine).toHaveBeenCalled()
+    expect(screen.getByLabelText('Routine name')).toHaveValue('Upper body')
+    expect(screen.getByText('Bench press')).toBeInTheDocument()
+    expect(useToastStore.getState().toast).toBeNull()
+  })
+
   // Closing the sheet without choosing leaves the blank block the form opened
   // on, so the choice is never one the screen waits for.
   test('starts blank when the starting shapes are dismissed', async () => {
@@ -855,6 +871,21 @@ describe('EditRoutine', () => {
         ],
       ),
     )
+  })
+
+  test('stays put when the save is refused', async () => {
+    mocked.updateRoutine.mockResolvedValue(undefined)
+    render()
+
+    const field = await screen.findByDisplayValue('Push day')
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Upper body')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(mocked.updateRoutine).toHaveBeenCalled()
+    expect(screen.getByLabelText('Routine name')).toHaveValue('Upper body')
+    expect(useToastStore.getState().toast).toBeNull()
   })
 
   // A routine that did not load is not an empty routine. Handing the builder
