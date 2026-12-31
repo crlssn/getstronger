@@ -1464,6 +1464,11 @@ func (s *repoSuite) TestSetRoutineGroupsReplacesTheWholeStructure() {
 	})
 	s.Require().NoError(err)
 
+	stranger := s.factory.NewUser()
+	strangersExercise := s.factory.NewExercise(factory.ExerciseUserID(stranger.ID))
+	neighbour := s.factory.NewRoutine(factory.RoutineUserID(stranger.ID))
+	s.factory.AddRoutineExercise(neighbour, strangersExercise)
+
 	s.Require().NoError(s.repo.SetRoutineGroups(context.Background(), routine, []training.RoutineGroupDraft{
 		{
 			Mode:      training.RoutineGroupModeStraight,
@@ -1484,6 +1489,12 @@ func (s *repoSuite) TestSetRoutineGroupsReplacesTheWholeStructure() {
 		[]uuid.UUID{exerciseIDs[2], exerciseIDs[0], exerciseIDs[1]},
 		s.routineExerciseIDs(routine.ID),
 	)
+	s.Require().Equal(
+		[][]uuid.UUID{{strangersExercise.ID}},
+		s.routineGroupExerciseIDs(neighbour.ID),
+		"another athlete's routine should survive the save",
+	)
+	s.Require().Equal([]uuid.UUID{strangersExercise.ID}, s.routineExerciseIDs(neighbour.ID))
 }
 
 // An interval routine is three blocks that say where they sit, and a block
@@ -1741,6 +1752,8 @@ func (s *repoSuite) TestUpdateRoutineExerciseOrder() {
 	routine := s.factory.NewRoutine(factory.RoutineUserID(user.ID))
 	exercises := s.factory.NewExerciseSlice(3, factory.ExerciseUserID(user.ID))
 	s.factory.AddRoutineExercise(routine, exercises...)
+	neighbour := s.factory.NewRoutine(factory.RoutineUserID(user.ID))
+	s.factory.AddRoutineExercise(neighbour, exercises...)
 
 	newOrder := []uuid.UUID{
 		exercises[1].ID,
@@ -1750,6 +1763,11 @@ func (s *repoSuite) TestUpdateRoutineExerciseOrder() {
 	s.Require().NoError(s.repo.UpdateRoutineExerciseOrder(context.Background(), routine.ID, newOrder))
 
 	s.Require().Equal(newOrder, s.routineExerciseIDs(routine.ID))
+	s.Require().Equal(
+		[]uuid.UUID{exercises[0].ID, exercises[1].ID, exercises[2].ID},
+		s.routineExerciseIDs(neighbour.ID),
+		"a routine sharing the exercises should keep its own order",
+	)
 }
 
 func (s *repoSuite) TestGetPreviousWorkoutSets() {
@@ -1939,6 +1957,14 @@ func (s *repoSuite) TestDeleteWorkout() {
 	for _, t := range tests {
 		s.Run(t.name, func() {
 			workout := t.init(t)
+
+			neighbour := s.factory.NewWorkout()
+			neighbourSet := s.factory.NewSet(factory.SetWorkoutID(neighbour.ID))
+			neighbourComment := s.factory.NewWorkoutComment(factory.WorkoutCommentWorkoutID(neighbour.ID))
+			neighbourNotification := s.factory.NewNotification(factory.NotificationPayload(notification.Payload{
+				WorkoutID: neighbour.ID,
+			}))
+
 			err := s.repo.DeleteWorkout(context.Background(), t.opts...)
 			s.Require().ErrorIs(err, t.expected.err)
 
@@ -1966,6 +1992,26 @@ func (s *repoSuite) TestDeleteWorkout() {
 				Exists(context.Background(), bob.NewDB(s.container.DB))
 			s.Require().NoError(err)
 			s.Require().False(exists)
+
+			exists, err = models.Workouts.Query(models.SelectWhere.Workouts.ID.EQ(neighbour.ID)).
+				Exists(context.Background(), bob.NewDB(s.container.DB))
+			s.Require().NoError(err)
+			s.Require().True(exists, "another athlete's workout should survive")
+
+			exists, err = models.Sets.Query(models.SelectWhere.Sets.ID.EQ(neighbourSet.ID)).
+				Exists(context.Background(), bob.NewDB(s.container.DB))
+			s.Require().NoError(err)
+			s.Require().True(exists, "another workout's set should survive")
+
+			exists, err = models.WorkoutComments.Query(models.SelectWhere.WorkoutComments.ID.EQ(neighbourComment.ID)).
+				Exists(context.Background(), bob.NewDB(s.container.DB))
+			s.Require().NoError(err)
+			s.Require().True(exists, "another workout's comment should survive")
+
+			exists, err = models.Notifications.Query(models.SelectWhere.Notifications.ID.EQ(neighbourNotification.ID)).
+				Exists(context.Background(), bob.NewDB(s.container.DB))
+			s.Require().NoError(err)
+			s.Require().True(exists, "a notification about another workout should survive")
 		})
 	}
 }
@@ -2127,7 +2173,10 @@ func (s *repoSuite) TestDeleteUser() {
 		factory.NotificationUserID(other.ID),
 		factory.NotificationPayload(notification.Payload{ActorID: user.ID}),
 	)
-	unrelated := s.factory.NewNotification(factory.NotificationUserID(other.ID))
+	unrelated := s.factory.NewNotification(
+		factory.NotificationUserID(other.ID),
+		factory.NotificationPayload(notification.Payload{ActorID: s.factory.NewUser().ID}),
+	)
 
 	s.Require().NoError(s.repo.DeleteUser(ctx, user.ID))
 
@@ -2250,6 +2299,8 @@ func (s *repoSuite) TestUpdateWorkoutSets() {
 	for _, t := range tests {
 		s.Run(t.name, func() {
 			t.init(t)
+			neighbour := s.factory.NewSet()
+
 			err := s.repo.UpdateWorkoutSets(context.Background(), t.params)
 			if t.expected.err != nil {
 				s.Require().Error(err)
@@ -2294,6 +2345,11 @@ func (s *repoSuite) TestUpdateWorkoutSets() {
 					s.Require().InEpsilon(expectedSets[i].Weight, receivedSet.Weight, 0)
 				}
 			}
+
+			exists, err := models.Sets.Query(models.SelectWhere.Sets.ID.EQ(neighbour.ID)).
+				Exists(context.Background(), bob.NewDB(s.container.DB))
+			s.Require().NoError(err)
+			s.Require().True(exists, "another athlete's set should survive the edit")
 		})
 	}
 }

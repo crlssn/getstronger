@@ -46,14 +46,41 @@ func TestPlanLifecycle(t *testing.T) {
 	require.False(t, plan.Active)
 	require.Equal(t, []uuid.UUID{lower.ID, chest.ID, pull.ID}, planRoutineIDs(plan))
 
+	siblingRow := f.NewPlan(factory.PlanUserID(user.ID), factory.PlanName("Deload"))
+	f.AddPlanRoutine(siblingRow, lower, chest)
+	sibling, err := r.GetPlan(ctx, siblingRow.ID, user.ID)
+	require.NoError(t, err)
+
+	stranger := f.NewUser()
+	strangersRow := f.NewPlan(factory.PlanUserID(stranger.ID), factory.PlanActive())
+	f.AddPlanRoutine(strangersRow, f.NewRoutine(factory.RoutineUserID(stranger.ID)))
+	strangersPlan, err := r.GetActivePlan(ctx, stranger.ID)
+	require.NoError(t, err)
+
+	// Every write below names one plan or one athlete, so neither neighbour may
+	// move after any of them.
+	requireNeighboursUnchanged := func(write string) {
+		t.Helper()
+
+		found, errFind := r.GetPlan(ctx, sibling.ID, user.ID)
+		require.NoError(t, errFind)
+		require.Equal(t, sibling, found, "%s changed the athlete's other plan", write)
+
+		found, errFind = r.GetPlan(ctx, strangersPlan.ID, stranger.ID)
+		require.NoError(t, errFind)
+		require.Equal(t, strangersPlan, found, "%s changed another athlete's plan", write)
+	}
+
 	plan, err = r.SetActivePlan(ctx, plan.ID, user.ID)
 	require.NoError(t, err)
 	require.True(t, plan.Active)
 	require.Zero(t, plan.CurrentPosition)
+	requireNeighboursUnchanged("activate")
 
 	plan, err = r.AdvancePlan(ctx, plan.ID, user.ID, lower.ID)
 	require.NoError(t, err)
 	require.Equal(t, 1, plan.CurrentPosition)
+	requireNeighboursUnchanged("advance")
 
 	plan, err = r.UpdatePlan(ctx, repo.UpdatePlanParams{
 		ID:         plan.ID,
@@ -64,6 +91,7 @@ func TestPlanLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Updated Rotation", plan.Name)
 	require.Equal(t, 1, plan.CurrentPosition, "the current Chest routine should remain current")
+	requireNeighboursUnchanged("update")
 
 	plan, err = r.AdvancePlan(ctx, plan.ID, user.ID, chest.ID)
 	require.NoError(t, err)
@@ -73,6 +101,7 @@ func TestPlanLifecycle(t *testing.T) {
 	require.Zero(t, plan.CurrentPosition, "the sequence should repeat indefinitely")
 
 	require.NoError(t, r.PauseActivePlan(ctx, user.ID))
+	requireNeighboursUnchanged("pause")
 	_, err = r.GetActivePlan(ctx, user.ID)
 	require.Error(t, err)
 }
