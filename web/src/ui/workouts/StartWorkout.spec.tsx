@@ -1407,6 +1407,36 @@ describe('StartWorkout', () => {
       expect(set?.durationSeconds).toBe(750)
       expect(set?.distanceUnit).toBe(DistanceUnit.MILES)
     })
+
+    test('converts a prefilled distance logged under the previous preference', async () => {
+      mocked.getCurrentUser.mockResolvedValue(
+        currentUser(WeightUnit.KILOGRAMS, {
+          autofillSets: true,
+          distanceUnit: DistanceUnit.MILES,
+        }),
+      )
+      mocked.getRoutine.mockResolvedValue(routineOf('Cardio', [running]))
+      mocked.getPreviousWorkoutSets.mockResolvedValue(
+        create(GetPreviousWorkoutSetsResponseSchema, {
+          exerciseSets: [
+            create(ExerciseSetsSchema, {
+              exercise: { id: running.id },
+              sets: [{ distance: 5, distanceUnit: DistanceUnit.KILOMETERS, durationSeconds: 1500 }],
+            }),
+          ],
+        }),
+      )
+      const user = userEvent.setup()
+      await renderWorkout(`/workouts/routine/${routineID}`, 'Cardio')
+
+      const distance = setField('Running set 1 distance')
+      await user.click(distance)
+      expect(distance).toHaveValue('3.11')
+
+      const set = useWorkoutStore.getState().workouts[routineID]?.exerciseSets?.[running.id]?.[0]
+      expect(set?.distance).toBe(3.11)
+      expect(set?.distanceUnit).toBe(DistanceUnit.MILES)
+    })
   })
 
   describe('a circuit guided on a phone', () => {
