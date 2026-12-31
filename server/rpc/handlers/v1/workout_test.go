@@ -1339,6 +1339,56 @@ func (s *workoutSuite) TestUpdateWorkoutBlocksAnExerciseTheEditAdds() {
 	s.Require().Len(trailing.GetExercises()[0].GetSets(), 1)
 }
 
+// Editing rewrites every set, so a run has to come back in the time, distance
+// and unit it was entered with, on the way in and again after the edit.
+func (s *workoutSuite) TestRunReadsBackAsEntered() {
+	user := s.factory.NewUser()
+	exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
+	ctx := xcontext.WithLogger(context.Background(), zap.NewExample())
+	ctx = xcontext.WithUserID(ctx, user.ID)
+
+	run := func(miles float64, duration time.Duration) []*apiv1.ExerciseSets {
+		return []*apiv1.ExerciseSets{{
+			Exercise: &apiv1.Exercise{Id: exercise.ID.String()},
+			Sets: []*apiv1.Set{{
+				Distance:        miles,
+				DistanceUnit:    apiv1.DistanceUnit_DISTANCE_UNIT_MILES,
+				DurationSeconds: int32(duration.Seconds()),
+			}},
+		}}
+	}
+	requireRun := func(miles float64, duration time.Duration, exerciseSets []*apiv1.ExerciseSets) {
+		s.Require().Len(exerciseSets, 1)
+		s.Require().Len(exerciseSets[0].GetSets(), 1)
+		set := exerciseSets[0].GetSets()[0]
+		s.Require().Equal(apiv1.DistanceUnit_DISTANCE_UNIT_MILES, set.GetDistanceUnit())
+		s.Require().InDelta(miles, set.GetDistance(), 0.001)
+		s.Require().Equal(int32(duration.Seconds()), set.GetDurationSeconds())
+	}
+
+	created, err := s.handler.CreateWorkout(ctx, connect.NewRequest(&apiv1.CreateWorkoutRequest{
+		StartedAt:    timestamppb.New(s.factory.Now().Add(-time.Hour)),
+		FinishedAt:   timestamppb.New(s.factory.Now()),
+		ExerciseSets: run(3, 25*time.Minute),
+	}))
+	s.Require().NoError(err)
+
+	read := func() *apiv1.Workout {
+		res, err := s.handler.GetWorkout(ctx, connect.NewRequest(&apiv1.GetWorkoutRequest{
+			Id: created.Msg.GetWorkoutId(),
+		}))
+		s.Require().NoError(err)
+		return res.Msg.GetWorkout()
+	}
+	workout := read()
+	requireRun(3, 25*time.Minute, workout.GetExerciseSets())
+
+	workout.ExerciseSets = run(4, 33*time.Minute+20*time.Second)
+	_, err = s.handler.UpdateWorkout(ctx, connect.NewRequest(&apiv1.UpdateWorkoutRequest{Workout: workout}))
+	s.Require().NoError(err)
+	requireRun(4, 33*time.Minute+20*time.Second, read().GetExerciseSets())
+}
+
 // A plan workout is a routine's turn in a rotation, so one that names a plan
 // and no routine is not a quick workout — it is a request that lost its routine.
 func (s *workoutSuite) TestCreateWorkoutRejectsAPlanWithoutARoutine() {
