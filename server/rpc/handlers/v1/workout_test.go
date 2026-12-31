@@ -618,24 +618,30 @@ func (s *workoutSuite) TestGetWorkoutNotFound() {
 func (s *workoutSuite) TestGetPaceReference() {
 	user := s.factory.NewUser()
 	routine := s.factory.NewRoutine(factory.RoutineUserID(user.ID))
+	otherRoutine := s.factory.NewRoutine(factory.RoutineUserID(user.ID))
 	exercise := s.factory.NewExercise(factory.ExerciseUserID(user.ID))
 
-	// Three recorded sessions of the routine: the fastest in the middle, so
-	// neither reference can be the other by accident.
+	// The first session is the shortest and the fastest has the longest time, so
+	// pace and time disagree. The last two are later and faster than any of them,
+	// and each breaks one condition: no recording, or another routine's.
 	sessions := []struct {
+		routineID uuid.UUID
 		recording string
 		minutes   int
+		distance  float64
 		seconds   int
 	}{
-		{recording: `{"first":true}`, minutes: 3, seconds: 360},
-		{recording: `{"fastest":true}`, minutes: 2, seconds: 240},
-		{recording: `{"latest":true}`, minutes: 1, seconds: 300},
+		{routineID: routine.ID, recording: `{"shortest":true}`, minutes: 5, distance: 1, seconds: 360},
+		{routineID: routine.ID, recording: `{"fastest":true}`, minutes: 4, distance: 5, seconds: 1500},
+		{routineID: routine.ID, recording: `{"latest":true}`, minutes: 3, distance: 2, seconds: 660},
+		{routineID: routine.ID, recording: "", minutes: 2, distance: 1, seconds: 200},
+		{routineID: otherRoutine.ID, recording: `{"other_routine":true}`, minutes: 1, distance: 1, seconds: 180},
 	}
 	for _, session := range sessions {
 		finishedAt := time.Now().UTC().Add(-time.Duration(session.minutes) * time.Minute)
 		workout := s.factory.NewWorkout(
 			factory.WorkoutUserID(user.ID),
-			factory.WorkoutRoutineID(routine.ID),
+			factory.WorkoutRoutineID(session.routineID),
 			factory.WorkoutFinishedAt(finishedAt),
 			factory.WorkoutRecordingJSON(session.recording),
 		)
@@ -643,7 +649,7 @@ func (s *workoutSuite) TestGetPaceReference() {
 			factory.SetUserID(user.ID),
 			factory.SetWorkoutID(workout.ID),
 			factory.SetExerciseID(exercise.ID),
-			factory.SetDistance(1),
+			factory.SetDistance(session.distance),
 			factory.SetDurationSeconds(session.seconds),
 		)
 	}
