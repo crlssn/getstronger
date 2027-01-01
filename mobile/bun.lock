@@ -15,7 +15,7 @@
         "@capacitor/local-notifications": "8.3.1",
         "@capacitor/preferences": "8.0.1",
         "@capacitor/splash-screen": "8.0.2",
-        "@capacitor/status-bar": "8.0.4",
+        "@capacitor/status-bar": "9.0.4",
       },
       "devDependencies": {
         "@capacitor/assets": "4.0.0",
@@ -49,7 +49,7 @@
 
     "@capacitor/splash-screen": ["@capacitor/splash-screen@8.0.2", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-0C6rYScr13WfAE9nPl4ScOQynmjFv9NT3Th+RZkD4ezYHmER6mcl1/lDYsv7jg3Rj3FOvLrlTlmNkUrr83kZzQ=="],
 
-    "@capacitor/status-bar": ["@capacitor/status-bar@8.0.4", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-ZMzBUyHBzwDUxcHadEhvOvmoPmMQGMZgaMRJu8ohELeI6IaxoVH9ZhdF/OHnY3/yykv3Glev8Tnbh4aZY/0B0w=="],
+    "@capacitor/status-bar": ["@capacitor/status-bar@9.0.4", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-x4a8fRqhbUf723SvgnLiHGot4GxMrQVvOCgbdcAfK0vCdki33gQC44PEcdDvYspv37JIfw+z6kktZLGvHEE5Sg=="],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 
