@@ -117,6 +117,14 @@ describe('ListRoutines', () => {
     expect(within(card).queryByRole('link', { name: 'View' })).not.toBeInTheDocument()
   })
 
+  test('says a routine is gone when a workout sends the athlete here for it', async () => {
+    renderWithProviders(<ListRoutines />, {
+      route: { pathname: '/routines', state: { routineGone: true } },
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This routine no longer exists.')
+  })
+
   test('summarises what is in a routine', async () => {
     render()
 

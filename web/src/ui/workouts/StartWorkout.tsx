@@ -35,6 +35,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 
 import { isConnectivityError } from '@/http/offlineCache'
 import {
+  consumeRequestNotFound,
   createWorkout,
   getCurrentUser,
   getExercise,
@@ -76,6 +77,7 @@ import {
 } from '@/stores/workout'
 import { cn } from '@/ui/cn'
 import { AppButton } from '@/ui/components/AppButton'
+import { AppErrorState } from '@/ui/components/AppErrorState'
 import { AppIconButton } from '@/ui/components/AppIconButton'
 import { AppOptionRow } from '@/ui/components/AppOptionRow'
 import { AppOptionalAction } from '@/ui/components/AppOptionalAction'
@@ -284,6 +286,8 @@ export const StartWorkout = () => {
   const paceReference = usePreferencesStore((state) => state.paceReference)
 
   const [session, setSession] = useState<Session>()
+  const [failedRoutineID, setFailedRoutineID] = useState<string>()
+  const [loadAttempt, setLoadAttempt] = useState(0)
   // The session this one is measured against, or nothing where the routine has
   // never been recorded.
   const [reference, setReference] = useState<Recording>()
@@ -425,6 +429,7 @@ export const StartWorkout = () => {
   )
 
   useEffect(() => {
+    let disposed = false
     const initialise = async () => {
       const store = () => useWorkoutStore.getState()
 
@@ -469,9 +474,17 @@ export const StartWorkout = () => {
 
       const routineRes = await getRoutine(routineID)
       if (!routineRes?.routine) {
-        await navigate('/routines')
+        if (disposed) return
+        // Only a refusal means the routine is gone. Replaced, since Back would
+        // open it again and land here a second time.
+        if (consumeRequestNotFound()) {
+          await navigate('/routines', { replace: true, state: { routineGone: true } })
+          return
+        }
+        setFailedRoutineID(routineID)
         return
       }
+      setFailedRoutineID(undefined)
 
       usePageTitleStore.getState().setPageTitle(routineRes.routine.name)
       store().initialiseWorkout(routineID, requestedPlanID)
@@ -508,7 +521,10 @@ export const StartWorkout = () => {
     }
 
     void initialise()
-  }, [routineID, quickWorkout, requestedPlanID, t, navigate])
+    return () => {
+      disposed = true
+    }
+  }, [routineID, quickWorkout, requestedPlanID, loadAttempt, t, navigate])
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000)
@@ -1274,6 +1290,21 @@ export const StartWorkout = () => {
       )}
     </div>
   )
+
+  if (failedRoutineID === routineID) {
+    return (
+      <div className={styles.loadFailed}>
+        <AppErrorState
+          body={workout && hasLoggedSet(workout) ? t('workout.loadFailedSetsSaved') : undefined}
+          onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+        />
+        {/* This screen has no tab bar, so a failure needs its own way out. */}
+        <AppButton type="link" colour="secondary" to="/home">
+          {t('workout.backToHome')}
+        </AppButton>
+      </div>
+    )
+  }
 
   if (recorderShown) {
     return (

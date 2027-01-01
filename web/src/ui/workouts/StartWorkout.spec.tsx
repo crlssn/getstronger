@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('@/http/requests', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/http/requests')>()),
+  consumeRequestNotFound: vi.fn(),
   createWorkout: vi.fn(),
   getCurrentUser: vi.fn(),
   getExercise: vi.fn(),
@@ -76,6 +77,7 @@ import { renderWithProviders } from '@/ui/testing'
 import { StartWorkout } from './StartWorkout'
 
 const mocked = {
+  consumeRequestNotFound: vi.mocked(requests.consumeRequestNotFound),
   createWorkout: vi.mocked(requests.createWorkout),
   getCurrentUser: vi.mocked(requests.getCurrentUser),
   getExercise: vi.mocked(requests.getExercise),
@@ -122,6 +124,17 @@ const currentUser = (
 // Says how it was reached: a pushed tab leaves the workout one Back away.
 const WorkoutTab = () => <p>workout tab, {useNavigationType()}</p>
 
+// Says whether the workout handed it the reason the athlete is back here.
+const RoutinesTab = () => {
+  const gone = (useLocation().state as { routineGone?: boolean } | null)?.routineGone
+  return (
+    <p>
+      routines, {useNavigationType()}
+      {gone && ', routine gone'}
+    </p>
+  )
+}
+
 // Says whether the save handed it the report of itself — the toast, or the
 // record celebration — which the workout page gives once it has loaded.
 const SavedWorkout = () => {
@@ -142,7 +155,7 @@ const mountWorkout = (route = `/workouts/routine/${routineID}`) =>
       <Route path="/workouts/:id" element={<SavedWorkout />} />
       <Route path="/home" element={<p>home</p>} />
       <Route path="/workout" element={<WorkoutTab />} />
-      <Route path="/routines" element={<p>routines</p>} />
+      <Route path="/routines" element={<RoutinesTab />} />
     </Routes>,
     { route },
   )
@@ -239,6 +252,7 @@ describe('StartWorkout', () => {
     haptics.haptic.mockReset()
     liveWorkout.showWorkoutActivity.mockReset()
     liveWorkout.endWorkoutActivity.mockReset()
+    mocked.consumeRequestNotFound.mockReturnValue(false)
     mocked.getCurrentUser.mockResolvedValue(currentUser(WeightUnit.KILOGRAMS))
     mocked.getRoutine.mockResolvedValue(routineOf('Push Day'))
     mocked.getPreviousWorkoutSets.mockResolvedValue(
@@ -1820,17 +1834,76 @@ describe('StartWorkout', () => {
     expect(useWorkoutStore.getState().workouts[routineID]?.addedExercises).toHaveLength(1)
   })
 
-  test('sends a missing routine back to the routine list', async () => {
+  test('sends a deleted routine back to the routine list, which says why', async () => {
     mocked.getRoutine.mockResolvedValue(undefined)
+    mocked.consumeRequestNotFound.mockReturnValue(true)
 
-    renderWithProviders(
-      <Routes>
-        <Route path="/workouts/routine/:routine_id" element={<StartWorkout />} />
-        <Route path="/routines" element={<p>routines</p>} />
-      </Routes>,
-      { route: `/workouts/routine/${routineID}` },
-    )
+    mountWorkout()
 
-    expect(await screen.findByText('routines')).toBeInTheDocument()
+    // Replaced: Back would open the missing routine again.
+    expect(await screen.findByText('routines, REPLACE, routine gone')).toBeInTheDocument()
+  })
+
+  describe('when the routine fails to load', () => {
+    beforeEach(() => mocked.getRoutine.mockResolvedValue(undefined))
+
+    test('stays on the workout and opens it on a retry', async () => {
+      const user = userEvent.setup()
+      mountWorkout()
+
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Something went wrong')
+      expect(alert).not.toHaveTextContent('saved on this device')
+      expect(screen.queryByText(/^routines/)).not.toBeInTheDocument()
+
+      mocked.getRoutine.mockResolvedValue(routineOf('Push Day'))
+      await user.click(within(alert).getByRole('button', { name: 'Try again' }))
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Push Day' })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    test('says the logged sets are safe, and keeps them through a retry', async () => {
+      const user = userEvent.setup()
+      mocked.getRoutine.mockResolvedValue(routineOf('Push Day'))
+      const { unmount } = await renderWorkout()
+      await logFirstSet(user)
+      unmount()
+
+      mocked.getRoutine.mockResolvedValue(undefined)
+      mountWorkout()
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Your logged sets are saved on this device.')
+
+      mocked.getRoutine.mockResolvedValue(routineOf('Push Day'))
+      await user.click(within(alert).getByRole('button', { name: 'Try again' }))
+      expect(await screen.findByRole('textbox', { name: 'Bench Press set 1 weight' })).toHaveValue(
+        '80',
+      )
+    })
+
+    // The workout runs without the tab bar, so the screen carries its own way out.
+    test('offers a way out', async () => {
+      const user = userEvent.setup()
+      mountWorkout()
+
+      await user.click(await screen.findByRole('link', { name: 'Back to home' }))
+      expect(screen.getByText('home')).toBeInTheDocument()
+    })
+
+    test('leaves an athlete who has moved on where they are', async () => {
+      let answer: (value: undefined) => void = () => {}
+      mocked.getRoutine.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      mocked.consumeRequestNotFound.mockReturnValue(true)
+      const user = userEvent.setup()
+      mountWorkout()
+
+      await waitFor(() => expect(mocked.getRoutine).toHaveBeenCalled())
+      await user.click(screen.getByRole('button', { name: 'Leave workout?' }))
+      await user.click(screen.getByRole('button', { name: 'Continue in the background' }))
+      await act(async () => answer(undefined))
+
+      expect(screen.getByText('home')).toBeInTheDocument()
+    })
   })
 })
