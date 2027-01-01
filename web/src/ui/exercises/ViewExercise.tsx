@@ -65,12 +65,14 @@ export const ViewExercise = () => {
   const [sets, setSets] = useState<Set[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [setsFailed, setSetsFailed] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string>()
   const [deleting, setDeleting] = useState(false)
 
   const fetchSets = useCallback(async () => {
     const response = await listSets([], [id], currentPageToken())
+    setSetsFailed(!response)
     if (!response) return
 
     setSets((current) => appendPage(current, response.sets))
@@ -248,7 +250,8 @@ export const ViewExercise = () => {
           <div>
             <h2>{t('exercise.loggedSets')}</h2>
           </div>
-          <span>{sets.length}</span>
+          {/* A count of zero is a claim a failed request cannot make. */}
+          {(!setsFailed || sets.length > 0) && <span>{sets.length}</span>}
         </header>
 
         {sets.length > 0 ? (
@@ -268,12 +271,18 @@ export const ViewExercise = () => {
               </Link>
             ))}
           </div>
+        ) : setsFailed ? (
+          <AppErrorState onRetry={() => void fetchSets()} />
         ) : (
           <p className={styles.emptyCopy}>{t('exercise.view.emptyHistory')}</p>
         )}
 
-        {hasMorePages && (
-          <AppLoadMore label={t('exercise.view.loadMoreSets')} onFetch={() => void fetchSets()} />
+        {setsFailed && sets.length > 0 ? (
+          <AppErrorState compact className={styles.setsError} onRetry={() => void fetchSets()} />
+        ) : (
+          hasMorePages && (
+            <AppLoadMore label={t('exercise.view.loadMoreSets')} onFetch={() => void fetchSets()} />
+          )
         )}
       </section>
     </div>

@@ -63,6 +63,11 @@
   @apply sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-border;
 }
 
+/* Inset where the figures would be: the row draws its own edges. */
+.statsError {
+  @apply mx-4 mb-4;
+}
+
 .statsStrip article {
   @apply grid min-w-0 gap-1 sm:px-3 sm:first:pl-0 sm:last:pr-0;
 }

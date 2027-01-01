@@ -41,6 +41,7 @@ export const ProfileView = () => {
 
   const unreadCount = useNotificationStore((state) => state.unreadCount)
   const dashboard = useDashboardStore((state) => state.dashboard)
+  const dashboardFailed = useDashboardStore((state) => state.failed)
   const weightUnit = usePreferencesStore((state) => state.weightUnit)
   const distanceUnit = usePreferencesStore((state) => state.distanceUnit)
   const autofillSets = usePreferencesStore((state) => state.autofillSets)
@@ -168,33 +169,43 @@ export const ProfileView = () => {
           <ChevronRightIcon className={styles.chevron} aria-hidden="true" />
         </Link>
 
-        <section className={styles.statsStrip} aria-label={t('profile.trainingSummary')}>
-          <article>
-            {/* The lifetime total, not recentWorkouts.length — that list is a
-                three-workout preview. */}
-            <strong>{formatNumber(dashboard?.workoutCount ?? 0)}</strong>
-            <small>{t('profile.workouts')}</small>
-          </article>
-          <article>
-            <strong>{formatNumber(dashboard?.personalBests.length ?? 0)}</strong>
-            <small>{t('profile.records')}</small>
-          </article>
-          {/* Two figures scoped to the same week stand side by side, so each
-              names itself rather than both reading "this week". */}
-          <article>
-            <strong>
-              {formatNumber(dashboard?.volumeThisWeek ?? 0)} {t('common.kg')}
-            </strong>
-            <small>{t('profile.volumeThisWeek')}</small>
-          </article>
-          <article>
-            {/* The dashboard reports kilometres whatever the sets were entered
-                in; this is one of the places the athlete's own unit is read
-                back. */}
-            <strong>{formatDistanceIn(dashboard?.distanceThisWeek ?? 0, distanceUnit)}</strong>
-            <small>{t('profile.distanceThisWeek')}</small>
-          </article>
-        </section>
+        {/* Zeros for a dashboard that never arrived would read as an emptied
+            account; figures already held outlive a failed refresh. */}
+        {dashboardFailed && !dashboard ? (
+          <AppErrorState
+            compact
+            className={styles.statsError}
+            onRetry={() => void useDashboardStore.getState().load()}
+          />
+        ) : (
+          <section className={styles.statsStrip} aria-label={t('profile.trainingSummary')}>
+            <article>
+              {/* The lifetime total, not recentWorkouts.length — that list is a
+                  three-workout preview. */}
+              <strong>{formatNumber(dashboard?.workoutCount ?? 0)}</strong>
+              <small>{t('profile.workouts')}</small>
+            </article>
+            <article>
+              <strong>{formatNumber(dashboard?.personalBests.length ?? 0)}</strong>
+              <small>{t('profile.records')}</small>
+            </article>
+            {/* Two figures scoped to the same week stand side by side, so each
+                names itself rather than both reading "this week". */}
+            <article>
+              <strong>
+                {formatNumber(dashboard?.volumeThisWeek ?? 0)} {t('common.kg')}
+              </strong>
+              <small>{t('profile.volumeThisWeek')}</small>
+            </article>
+            <article>
+              {/* The dashboard reports kilometres whatever the sets were entered
+                  in; this is one of the places the athlete's own unit is read
+                  back. */}
+              <strong>{formatDistanceIn(dashboard?.distanceThisWeek ?? 0, distanceUnit)}</strong>
+              <small>{t('profile.distanceThisWeek')}</small>
+            </article>
+          </section>
+        )}
       </section>
 
       <ul className={styles.settingsList}>
