@@ -4,7 +4,7 @@ import type { DropdownItem } from '@/types/dropdown'
 import { PlayIcon, PlusIcon } from '@heroicons/react/24/outline'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { listRoutines } from '@/http/requests'
 import { lastPerformedIn, useActivityStore } from '@/stores/activity'
@@ -12,6 +12,7 @@ import { selectActivePlan, selectNextRoutine, useDashboardStore } from '@/stores
 import { AppEmptyState } from '@/ui/components/AppEmptyState'
 import { AppErrorState } from '@/ui/components/AppErrorState'
 import { AppButton } from '@/ui/components/AppButton'
+import { AppInlineError } from '@/ui/components/AppInlineError'
 import { AppLoadMore } from '@/ui/components/AppLoadMore'
 import { AppPageHeader } from '@/ui/components/AppPageHeader'
 import { AppSearchField } from '@/ui/components/AppSearchField'
@@ -34,6 +35,13 @@ const maxNamedExercises = 3
 /** Every routine, grouped by how recently it was trained. */
 export const ListRoutines = () => {
   const { t } = useTranslation()
+  const navigate = useNavigate()
+  const location = useLocation()
+  // Set by a workout whose routine turned out to be deleted.
+  const sentForGoneRoutine = Boolean(
+    (location.state as { routineGone?: boolean } | null)?.routineGone,
+  )
+  const [routineGone] = useState(sentForGoneRoutine)
   const { hasMorePages, currentPageToken, setFromResponse } = usePagination()
 
   const preferredRoutineId = useDashboardStore((state) => state.preferredRoutineId)
@@ -71,6 +79,11 @@ export const ListRoutines = () => {
     }
     void load()
   }, [fetchRoutines])
+
+  // Out of history too, so a reload or a Back does not report it again.
+  useEffect(() => {
+    if (sentForGoneRoutine) void navigate('/routines', { replace: true })
+  }, [sentForGoneRoutine, navigate])
 
   const query = search.trim().toLowerCase()
   const filtered = query
@@ -139,6 +152,8 @@ export const ListRoutines = () => {
       />
 
       <TrainingTabs />
+
+      {routineGone && <AppInlineError>{t('routine.gone')}</AppInlineError>}
 
       <AppSearchField label={t('training.searchRoutines')} value={search} onChange={setSearch} />
 

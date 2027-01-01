@@ -351,6 +351,9 @@ export const en = {
     completeCircuit: 'Complete circuit',
     blockedNoExercise: 'Add an exercise before moving on',
     loadingRoutine: 'Loading routine…',
+    loadFailedSetsSaved:
+      'Your logged sets are saved on this device. Check your connection and try again.',
+    backToHome: 'Back to home',
     noExercises: 'This routine has no exercises',
     completePartialSets_one: 'Complete {count} partial set',
     completePartialSets_other: 'Complete {count} partial sets',
@@ -557,6 +560,7 @@ export const en = {
     deleteConfirmTitle: 'Delete “{name}”?',
     deleteConfirmBody: 'This cannot be undone.',
     deleted: 'Routine deleted',
+    gone: 'This routine no longer exists.',
     deleteFailed: 'The routine could not be deleted. Try again.',
     form: {
       name: 'Routine name',
@@ -1367,6 +1371,9 @@ export const sv = {
     completeCircuit: 'Slutför cirkeln',
     blockedNoExercise: 'Lägg till en övning innan du går vidare',
     loadingRoutine: 'Laddar pass…',
+    loadFailedSetsSaved:
+      'Dina loggade set är sparade på den här enheten. Kontrollera din anslutning och försök igen.',
+    backToHome: 'Tillbaka till hem',
     noExercises: 'Det här passet har inga övningar',
     completePartialSets_one: 'Slutför {count} påbörjat set',
     completePartialSets_other: 'Slutför {count} påbörjade set',
@@ -1574,6 +1581,7 @@ export const sv = {
     deleteConfirmTitle: 'Ta bort ”{name}”?',
     deleteConfirmBody: 'Det här går inte att ångra.',
     deleted: 'Passet togs bort',
+    gone: 'Passet finns inte längre.',
     deleteFailed: 'Passet kunde inte tas bort. Försök igen.',
     form: {
       name: 'Passets namn',

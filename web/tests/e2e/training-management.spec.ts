@@ -855,6 +855,66 @@ test.describe('routine lifecycle', () => {
     }
   })
 
+  // A failed request says nothing about the routine, so the workout stays open
+  // for a retry. Only a deleted routine sends the athlete back to the list.
+  test('tells a routine that failed to load from one that is gone @mutation', async ({ page }) => {
+    // Chromium logs the refused requests, which the fixture would judge.
+    test.info().annotations.push(allowRuntimeErrors)
+    const routineName = uniqueName('E2E Unloaded')
+    const lift = uniqueName('E2E Unloaded press')
+    let routineDeleted = false
+
+    try {
+      await page.goto('/exercises/create')
+      await page.locator('form input[type="text"]').first().fill(lift)
+      await page.getByRole('button', { name: 'Create exercise' }).click()
+      await expect(page).toHaveURL(/\/exercises$/)
+
+      await page.goto('/routines/create')
+      await startRoutine(page, 'Blank')
+      await page.getByLabel('Routine name').fill(routineName)
+      await addRoutineExercise(page, lift)
+      await page.getByRole('button', { name: 'Create routine' }).click()
+      await expect(page).toHaveURL(/\/routines$/)
+      await page.getByLabel('Search routines').fill(routineName)
+      await page.getByRole('heading', { name: routineName }).click()
+      await page.getByRole('link', { name: 'Start workout' }).click()
+
+      const weight = page.getByRole('textbox', { name: `${lift} set 1 weight`, exact: true })
+      await weight.fill('40')
+      await page.getByRole('textbox', { name: `${lift} set 1 reps`, exact: true }).fill('10')
+      const workoutURL = page.url()
+
+      await page.route('**/api.v1.RoutineService/GetRoutine', (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: '{"code":"internal"}',
+        }),
+      )
+      await page.reload()
+
+      const alert = page.getByRole('alert')
+      await expect(alert).toContainText('Your logged sets are saved on this device.')
+      await expect(page.getByRole('link', { name: 'Back to home' })).toBeVisible()
+      await expect(page).toHaveURL(workoutURL)
+
+      await page.unroute('**/api.v1.RoutineService/GetRoutine')
+      await alert.getByRole('button', { name: 'Try again' }).click()
+      await expect(weight).toHaveValue('40')
+
+      await deleteRoutine(page, routineName)
+      routineDeleted = true
+      await page.goto(workoutURL)
+      await expect(page).toHaveURL(/\/routines$/)
+      await expect(page.getByRole('alert')).toHaveText('This routine no longer exists.')
+    } finally {
+      await page.unroute('**/api.v1.RoutineService/GetRoutine')
+      if (!routineDeleted) await deleteRoutine(page, routineName)
+      await deleteExercise(page, lift)
+    }
+  })
+
   // The name is the athlete's own word for the block, and the workout keeps its
   // own copy of the blocks it was trained in: named in the builder, trained,
   // and read back off the saved session rather than off the routine.
