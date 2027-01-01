@@ -53,6 +53,11 @@
   @apply grid min-h-16 grid-cols-[1fr_auto_auto] items-center gap-3 px-5 py-3 transition hover:text-ink-strong;
 }
 
+/* The row's own edges need air from the list it follows. */
+.setsError {
+  @apply mt-4;
+}
+
 .setCopy {
   @apply min-w-0;
 }

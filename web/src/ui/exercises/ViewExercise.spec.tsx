@@ -325,4 +325,47 @@ describe('ViewExercise', () => {
     await waitFor(() => expect(mocked.listSets).toHaveBeenLastCalledWith([], ['bench'], second))
     expect(await screen.findByRole('link', { name: /90 kg/ })).toBeInTheDocument()
   })
+
+  // An empty history is a claim about the athlete, so a failure may not make it.
+  test('offers a retry when the sets do not load', async () => {
+    mocked.listSets.mockResolvedValue(undefined)
+    render()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(screen.getByText('Chest')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Log this exercise in a workout to start its history.'),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('0')).not.toBeInTheDocument()
+
+    mocked.listSets.mockResolvedValue(
+      setsPage([set('set-1', '2026-08-14T08:00:00Z', { weight: 100, reps: 5 })]),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('link', { name: /100 kg/ })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('keeps the sets on screen when the next page does not load', async () => {
+    const second = new Uint8Array([1])
+    mocked.listSets
+      .mockResolvedValueOnce(
+        setsPage([set('set-1', '2026-08-14T08:00:00Z', { weight: 100, reps: 5 })], second),
+      )
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue(setsPage([set('set-2', '2026-08-13T08:00:00Z', { weight: 90, reps: 8 })]))
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more sets' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(screen.getByRole('link', { name: /100 kg/ })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('link', { name: /90 kg/ })).toBeInTheDocument()
+    expect(mocked.listSets).toHaveBeenLastCalledWith([], ['bench'], second)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })

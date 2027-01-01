@@ -90,7 +90,7 @@ describe('ProfileView', () => {
     useAuthStore.setState({ userId: me })
     useLocaleStore.setState({ theme: undefined })
     useNotificationStore.setState({ unreadCount: 0 })
-    useDashboardStore.setState({ dashboard: undefined })
+    useDashboardStore.setState({ dashboard: undefined, failed: false })
     usePreferencesStore.setState({
       weightUnit: WeightUnit.KILOGRAMS,
       distanceUnit: DistanceUnit.KILOMETERS,
@@ -181,6 +181,49 @@ describe('ProfileView', () => {
     // of the two it is rather than both reading "this week".
     expect(stats.getByText('volume this week')).toBeInTheDocument()
     expect(stats.getByText('distance this week')).toBeInTheDocument()
+  })
+
+  // Zeros would tell an athlete with a year of training that it is all gone.
+  describe('when the dashboard does not load', () => {
+    test('offers a retry in place of the figures and keeps the rest of the tab', async () => {
+      useDashboardStore.setState({ failed: true })
+      render()
+
+      await loaded()
+      expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong')
+      expect(screen.queryByText('workouts')).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Units/ })).toBeInTheDocument()
+    })
+
+    test('shows the figures once the retry lands', async () => {
+      useDashboardStore.setState({ failed: true })
+      render()
+      await loaded()
+
+      vi.mocked(useDashboardStore.getState().load).mockImplementation(() => {
+        useDashboardStore.setState({
+          dashboard: create(GetDashboardResponseSchema, { workoutCount: 58 }),
+          failed: false,
+        })
+        return Promise.resolve()
+      })
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+      expect(await screen.findByText('58')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    test('keeps the figures it already holds when a refresh fails', async () => {
+      useDashboardStore.setState({
+        dashboard: create(GetDashboardResponseSchema, { workoutCount: 58 }),
+        failed: true,
+      })
+      render()
+
+      await loaded()
+      expect(screen.getByText('58')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
   })
 
   // The dashboard reports kilometres whatever the set was entered in; the
