@@ -38,14 +38,14 @@ export const loggedSetCount = (entries: readonly SessionExercise[]): number =>
     0,
   )
 
+/** Holds a value somebody entered, but not everything its exercise measures. */
+export const isPartialSet = (set: Set, exercise: Exercise): boolean =>
+  hasAnyExerciseSetValue(set, exercise) && !isExerciseSetComplete(set, exercise)
+
 /** Sets somebody started and did not finish, which is what blocks a save. */
 export const incompleteSetCount = (entries: readonly SessionExercise[]): number =>
   entries.reduce(
-    (total, { exercise, sets }) =>
-      total +
-      sets.filter(
-        (set) => hasAnyExerciseSetValue(set, exercise) && !isExerciseSetComplete(set, exercise),
-      ).length,
+    (total, { exercise, sets }) => total + sets.filter((set) => isPartialSet(set, exercise)).length,
     0,
   )
 

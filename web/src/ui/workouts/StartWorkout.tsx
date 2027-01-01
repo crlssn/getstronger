@@ -91,6 +91,7 @@ import { convertDistance, normalizeDistanceUnit } from '@/utils/distanceUnits'
 import {
   formatExerciseSet,
   isExerciseSetComplete,
+  missingMeasurements,
   spokenDuration,
 } from '@/utils/exerciseMeasurements'
 import { isNumber } from '@/utils/numbers'
@@ -104,6 +105,7 @@ import {
   completedCircuitRounds,
   elapsedLabel,
   finishBlocker,
+  isPartialSet,
   loggedSetCount,
   nextCircuitRound,
   nextStationOutsideGroup,
@@ -267,7 +269,7 @@ const initialOpenRounds = (routineID: string, blocks: readonly SessionGroup[]) =
  * always pauses on a sheet, because that sheet is where the note is written.
  */
 export const StartWorkout = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
   const { routine_id: routineParam } = useParams()
@@ -303,6 +305,9 @@ export const StartWorkout = () => {
   const [declinedLive, setDeclinedLive] = useState(false)
   const [finishError, setFinishError] = useState('')
   const [blockedMessage, setBlockedMessage] = useState('')
+  // What a half-typed set lacks, from the press that refused to drop it until
+  // the session is next touched.
+  const [missingFields, setMissingFields] = useState('')
   const [finishDialogOpen, setFinishDialogOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false)
@@ -638,10 +643,11 @@ export const StartWorkout = () => {
   // A message about what is missing outlives its usefulness the moment it stops
   // being missing. A message about a save that failed does not.
   const shownBlocked = canRunPrimaryAction ? '' : blockedMessage
+  const shownMissing = finishError ? '' : missingFields
   // Only the finish-related hints are worth surfacing unprompted; while
   // logging, the empty set field is the instruction.
   const primaryStatus = allExercisesComplete ? finishStatus : ''
-  const statusMessage = finishError || shownBlocked || primaryStatus
+  const statusMessage = finishError || shownMissing || shownBlocked || primaryStatus
 
   const nextIndex = nextUnfinishedStation(stations, completed, activeStationIndex)
   const circuitStep =
@@ -779,6 +785,7 @@ export const StartWorkout = () => {
     const block = blockOf.get(station.key)
 
     setFinishError('')
+    setMissingFields('')
     if (block?.mode === 'circuit') ensureRoundRows(block, index + 1)
     store.updateSet(routineID, station.key, index, changes, options)
     // A circuit's rows are its rounds, and a round is laid out when it is
@@ -844,6 +851,7 @@ export const StartWorkout = () => {
 
   const onRemoveSet = (station: SessionStation, index: number) => {
     useWorkoutStore.getState().deleteSet(routineID, station.key, index)
+    setMissingFields('')
     rememberCompletedSets(station)
   }
 
@@ -860,6 +868,7 @@ export const StartWorkout = () => {
         rounds[block.id] === undefined ? { ...rounds, [block.id]: reached } : rounds,
       )
     }
+    setMissingFields('')
     setActiveStationIndex(index)
     setFocusRequest((request) => request + 1)
   }
@@ -871,13 +880,46 @@ export const StartWorkout = () => {
     if (first < 0) return
 
     ensureRoundRows(block, round)
+    setMissingFields('')
     setOpenRounds((rounds) => ({ ...rounds, [block.id]: round }))
     setActiveStationIndex(first)
     setFocusRequest((request) => request + 1)
   }
 
-  // A row nobody finished is a row that would never have been saved, so
-  // completing throws it away rather than standing in the way of moving on.
+  /**
+   * Says what the first half-typed set is missing, if there is one.
+   *
+   * Completing drops the rows still blank, so a set with a number in it has to
+   * be finished or removed first: dropped as well, it would be a lift lost.
+   */
+  const refusePartialSet = (candidates: readonly SessionStation[]) => {
+    for (const { key, exercise } of candidates) {
+      const index = setsFor(key).findIndex((set) => isPartialSet(set, exercise))
+      if (index < 0) continue
+
+      // A circuit may have the round this set is in folded away.
+      const block = blockOf.get(key)
+      if (block?.mode === 'circuit' && openRoundOf(block) !== index + 1) {
+        selectRound(block, index + 1)
+      }
+
+      const fields = missingMeasurements(setsFor(key)[index], exercise).map(({ labelKey }) =>
+        t(labelKey).toLocaleLowerCase(),
+      )
+      setMissingFields(
+        t('workout.setNeedsFields', {
+          exercise: exercise.name,
+          number: index + 1,
+          fields: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(fields),
+        }),
+      )
+      return true
+    }
+    return false
+  }
+
+  // A blank row would never have been saved, so completing throws it away
+  // rather than standing in the way of moving on.
   const completeStation = (station: SessionStation) => {
     const store = useWorkoutStore.getState()
     const sets = setsFor(station.key)
@@ -920,6 +962,8 @@ export const StartWorkout = () => {
    * it at once — they were all being worked, so they are all done together.
    */
   const completeCircuit = (block: SessionGroup) => {
+    if (refusePartialSet(block.stations)) return
+
     block.stations.forEach((station) => completeStation(station))
     // Closed, the block shows the round it closed on rather than one chosen
     // while it was being worked.
@@ -963,6 +1007,8 @@ export const StartWorkout = () => {
       advanceCircuit(block)
       return
     }
+
+    if (refusePartialSet([activeStation])) return
 
     completeStation(activeStation)
     moveToNextUnfinished()
@@ -1232,7 +1278,7 @@ export const StartWorkout = () => {
           id="workout-dock-status"
           className={cn(
             finishError && styles.failed,
-            !finishError && shownBlocked && styles.blocked,
+            !finishError && (shownMissing || shownBlocked) && styles.blocked,
           )}
         >
           {statusMessage}

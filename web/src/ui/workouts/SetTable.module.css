@@ -1,8 +1,8 @@
 @reference '../../assets/base.css';
 
 .setGrid {
-  /* Scrolls for many-metric exercises, without drawing a scrollbar under every
-     row for the few that need it. */
+  /* A last resort, for text enlarged past what the row can hold: every field
+     is laid out to be on screen, since nothing shows that the row scrolls. */
   scrollbar-width: none;
   @apply grid items-center gap-2 overflow-x-auto;
   /* The previous column sizes to its content and every spare pixel goes to the
@@ -139,5 +139,42 @@
   }
   .setRow input {
     @apply px-1;
+  }
+
+  /* Three or four fields do not fit beside the previous column, so the set
+     number and that column take a line of their own above them. */
+  .setGrid[data-metrics='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .setGrid[data-metrics='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* The fields reach the row's edge, which would clip a focus ring. */
+  .setGrid:is([data-metrics='3'], [data-metrics='4']) {
+    @apply px-px;
+  }
+  .setGrid:is([data-metrics='3'], [data-metrics='4']) > :nth-child(1) {
+    grid-area: 1 / 1;
+    @apply w-8 justify-self-start;
+  }
+  /* Spans the line, and is padded clear of the number before it and the
+     remove control revealed at its end. */
+  .setGrid:is([data-metrics='3'], [data-metrics='4']) > :nth-child(2) {
+    grid-area: 1 / 1 / auto / -1;
+    @apply px-11;
+  }
+  .setGrid:is([data-metrics='3'], [data-metrics='4']) > .removeCell {
+    @apply justify-self-end px-0;
+  }
+}
+
+/* Two fields still fit beside the previous column on the narrowest phones,
+   once each gives up some of its width. */
+@media (max-width: 359px) {
+  .setGrid[data-metrics='2']:not(.editing) {
+    grid-template-columns: 2.25rem 4rem repeat(2, minmax(4.5rem, 1fr));
+  }
+  .setGrid[data-metrics='2'].editing {
+    grid-template-columns: 2.25rem 2.75rem repeat(2, minmax(4.5rem, 1fr));
   }
 }

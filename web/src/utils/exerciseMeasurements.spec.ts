@@ -8,6 +8,7 @@ import {
   formatMeasurementDuration,
   formatSetPace,
   isDistanceTimeExercise,
+  missingMeasurements,
   paceIn,
   speedIn,
   spokenDuration,
@@ -15,6 +16,18 @@ import {
 } from '@/utils/exerciseMeasurements'
 
 const distanceTime = { metrics: [ExerciseMetric.DISTANCE, ExerciseMetric.TIME] }
+
+describe('missingMeasurements', () => {
+  const missing = (set: Parameters<typeof missingMeasurements>[0]) =>
+    missingMeasurements(set, distanceTime).map(({ field }) => field)
+
+  it('names the fields with no usable value', () => {
+    expect(missing({})).toEqual(['distance', 'durationSeconds'])
+    expect(missing({ distance: 5 })).toEqual(['durationSeconds'])
+    expect(missing({ distance: 0, durationSeconds: 60 })).toEqual(['distance'])
+    expect(missing({ distance: 5, durationSeconds: 60 })).toEqual([])
+  })
+})
 
 describe('formatMeasurementDuration', () => {
   it('keeps the round-trippable m:ss input format', () => {
