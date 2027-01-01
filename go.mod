@@ -11,7 +11,7 @@ require (
 	github.com/brianvoe/gofakeit/v7 v7.18.11
 	github.com/gofrs/uuid/v5 v5.5.1
 	github.com/golang-jwt/jwt/v5 v5.4.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/jaswdr/faker/v2 v2.10.0
 	github.com/joho/godotenv v1.5.1
 	github.com/lib/pq v1.12.3
