@@ -59,8 +59,12 @@ const isMeasurementComplete = (set: Partial<Set>, field: MeasurementField) => {
   return value > 0 && ((field !== 'reps' && field !== 'durationSeconds') || Number.isInteger(value))
 }
 
+/** What the exercise measures that the set does not hold a usable value for. */
+export const missingMeasurements = (set: Partial<Set>, exercise?: Pick<Exercise, 'metrics'>) =>
+  measurementsForExercise(exercise).filter(({ field }) => !isMeasurementComplete(set, field))
+
 export const isExerciseSetComplete = (set: Partial<Set>, exercise?: Pick<Exercise, 'metrics'>) =>
-  measurementsForExercise(exercise).every(({ field }) => isMeasurementComplete(set, field))
+  missingMeasurements(set, exercise).length === 0
 
 export const hasAnyExerciseSetValue = (set: Partial<Set>, exercise?: Pick<Exercise, 'metrics'>) =>
   measurementsForExercise(exercise).some(({ field }) => hasMeasurementValue(set, field))

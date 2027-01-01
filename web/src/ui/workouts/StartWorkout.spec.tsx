@@ -531,6 +531,24 @@ describe('StartWorkout', () => {
       expect(primaryAction()).toHaveTextContent('Finish workout')
     })
 
+    // The half-typed set may sit in a round that is folded away, so the press
+    // opens the round it is in.
+    test('opens the round holding a half-typed set rather than dropping it', async () => {
+      const user = userEvent.setup()
+      await renderWorkout()
+
+      await user.type(setField('Bench Press set 1 weight'), '80')
+      await user.click(primaryAction())
+      expect(roundHeader(2)).toHaveAttribute('aria-expanded', 'true')
+
+      await user.click(screen.getByRole('button', { name: 'Complete circuit' }))
+
+      expect(completedIds()).toEqual([])
+      expect(roundHeader(1)).toHaveAttribute('aria-expanded', 'true')
+      expect(setField('Bench Press set 1 weight')).toHaveValue('80')
+      expect(screen.getByText('Bench Press set 1 needs reps')).toBeInTheDocument()
+    })
+
     test('keeps a completed circuit ticked off above its rounds, and reopens it', async () => {
       const user = userEvent.setup()
       await renderWorkout()
@@ -1146,16 +1164,59 @@ describe('StartWorkout', () => {
       expect(screen.queryByText('then: finish')).not.toBeInTheDocument()
     })
 
-    test('discards a half-typed row instead of standing in its way', async () => {
+    // A number somebody typed is never thrown away: the press names what the
+    // set is missing, and the exercise stays open to finish it.
+    test('keeps a half-typed set and names the field it is missing', async () => {
       const user = userEvent.setup()
       await renderWorkout()
 
       await user.type(setField('Bench Press set 1 weight'), '80')
       await user.click(primaryAction())
 
-      const sets = useWorkoutStore.getState().workouts[routineID]?.exerciseSets
-      expect(sets?.[benchPress.id]).toHaveLength(0)
-      expect(await screen.findByRole('textbox', { name: 'Squat set 1 weight' })).toBeInTheDocument()
+      expect(screen.getByText('Bench Press set 1 needs reps')).toBeInTheDocument()
+      expect(setField('Bench Press set 1 weight')).toHaveValue('80')
+      expect(completedIds()).toEqual([])
+
+      await user.type(setField('Bench Press set 1 reps'), '8')
+      expect(screen.queryByText('Bench Press set 1 needs reps')).not.toBeInTheDocument()
+
+      await user.click(primaryAction())
+      expect(completedIds()).toEqual([benchPress.id])
+      expect(screen.getByText('Exercise completed · 1 set logged')).toBeInTheDocument()
+    })
+
+    test('names every field a set of four measurements is missing', async () => {
+      const sledPush = create(ExerciseSchema, {
+        id: 'exercise-sled',
+        name: 'Sled Push',
+        metrics: [
+          ExerciseMetric.WEIGHT,
+          ExerciseMetric.REPS,
+          ExerciseMetric.DISTANCE,
+          ExerciseMetric.TIME,
+        ],
+      })
+      mocked.getRoutine.mockResolvedValue(routineOf('Push Day', [sledPush]))
+      const user = userEvent.setup()
+      await renderWorkout()
+
+      await user.type(setField('Sled Push set 1 weight'), '80')
+      await user.click(primaryAction())
+
+      expect(screen.getByText('Sled Push set 1 needs reps, distance, and time')).toBeInTheDocument()
+    })
+
+    test('lets a half-typed set be removed to complete without it', async () => {
+      const user = userEvent.setup()
+      await renderWorkout()
+
+      await user.type(setField('Bench Press set 1 weight'), '80')
+      await user.click(primaryAction())
+      await user.click(screen.getByRole('button', { name: 'Remove set 1' }))
+      expect(screen.queryByText('Bench Press set 1 needs reps')).not.toBeInTheDocument()
+
+      await user.click(primaryAction())
+      expect(completedIds()).toEqual([benchPress.id])
     })
 
     test('keeps every logged set and drops only the trailing empty row', async () => {

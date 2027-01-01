@@ -75,7 +75,10 @@ export const SetTable = ({
   const { t } = useTranslation()
 
   const measurements = measurementsForExercise(exercise)
-  const metricCount = { '--metric-count': measurements.length } as CSSProperties
+  const layout = {
+    'data-metrics': measurements.length,
+    style: { '--metric-count': measurements.length } as CSSProperties,
+  }
   const logging = mode === 'log'
 
   const fieldLabel = (index: number, labelKey: string) =>
@@ -90,7 +93,7 @@ export const SetTable = ({
       {sets.length > 0 && (
         <div
           className={cn(styles.setGrid, styles.setLabels, !logging && styles.editing)}
-          style={metricCount}
+          {...layout}
           aria-hidden="true"
         >
           <span>{t('common.set')}</span>
@@ -127,7 +130,7 @@ export const SetTable = ({
               complete && styles.complete,
               index === activeIndex && styles.active,
             )}
-            style={metricCount}
+            {...layout}
           >
             <span className={styles.setNumber}>
               {complete ? <CheckIcon aria-hidden="true" /> : index + 1}

@@ -1,4 +1,4 @@
-import { boxOf, expect, logIn, resetSeedData, test } from './fixtures'
+import { boxOf, expect, logIn, resetSeedData, test, uniqueName } from './fixtures'
 
 test.beforeAll(resetSeedData)
 
@@ -56,18 +56,23 @@ test.describe('the workout dock', () => {
     expect(await primary.getAttribute('aria-disabled')).toBeNull()
   })
 
-  // Completing works from wherever you are: a row nobody finished would never
-  // have been saved, so it is dropped rather than kept as an obstacle.
-  test('discards a half-typed row and completes the exercise anyway', async ({ page }) => {
+  // A number somebody typed is never thrown away: the press names what the set
+  // is missing, and removing the set is the way to complete without it.
+  test('keeps a half-typed set and names what it is missing', async ({ page }) => {
     const exercise = await openExerciseName(page)
-    await page.getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true }).fill('25')
+    const weight = page.getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true })
+    await weight.fill('25')
 
     await page.getByRole('button', { name: 'Complete exercise' }).click()
 
-    // Ticked off, with the way back offered: that is the completed panel.
+    await expect(blockedMessage(page)).toHaveText(`${exercise} set 1 needs reps`)
+    await expect(weight).toHaveValue('25')
+    await expect(page.getByRole('button', { name: 'Reopen' })).toHaveCount(0)
+
+    await weight.focus()
+    await page.getByRole('button', { name: 'Remove set 1' }).click()
+    await page.getByRole('button', { name: 'Complete exercise' }).click()
     await expect(page.getByRole('button', { name: 'Reopen' })).toBeVisible()
-    // Each set row carries its own remove control, so counting them counts rows.
-    await expect(page.getByRole('button', { name: /^Remove set/ })).toHaveCount(0)
   })
 
   test('says what is missing when the blocked primary is pressed', async ({ page }) => {
@@ -217,4 +222,50 @@ test.describe('the workout dock', () => {
     const lastInput = await boxOf(row.locator(':scope > input').last())
     expect(lastInput.x + lastInput.width).toBeGreaterThanOrEqual(rowBox.x + rowBox.width - 4)
   })
+})
+
+// Nothing shows that a set row scrolls, so a field past its edge is one an
+// athlete never learns is there.
+test.describe('a set of four measurements', () => {
+  for (const width of [360, 390, 430]) {
+    test(`keeps every field on screen at ${width}px @mutation`, async ({ page }) => {
+      await page.setViewportSize({ height: 844, width })
+      await logIn(page)
+
+      const exercise = uniqueName('E2E Sled Push')
+      await page.goto('/exercises/create')
+      await page.getByRole('textbox', { name: 'Name', exact: true }).fill(exercise)
+      const metrics = page.getByRole('group', { name: 'How do you track it?' })
+      for (const metric of [/Weight/, /Reps/, /Distance/, /Time/]) {
+        const toggle = metrics.getByRole('button', { name: metric })
+        if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
+      }
+      await page.getByRole('button', { name: 'Create exercise' }).click()
+      await expect(page).toHaveURL(/\/exercises$/)
+
+      await page.goto('/workouts/quick')
+      await page.getByRole('button', { name: 'Choose exercise' }).click()
+      const picker = page.getByRole('dialog', { name: 'Add exercise' })
+      await picker.getByLabel('Search exercises').fill(exercise)
+      await picker.getByRole('button').filter({ hasText: exercise }).first().click()
+
+      const row = page.getByRole('button', { name: 'Remove set 1' }).locator('xpath=..')
+      const rowBox = await boxOf(row)
+      for (const field of ['weight', 'reps', 'distance', 'time']) {
+        const box = await boxOf(
+          page.getByRole('textbox', { name: `${exercise} set 1 ${field}`, exact: true }),
+        )
+        expect(box.x).toBeGreaterThanOrEqual(rowBox.x)
+        expect(box.x + box.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
+        expect(box.x + box.width).toBeLessThanOrEqual(width)
+      }
+
+      await page.getByRole('textbox', { name: `${exercise} set 1 weight`, exact: true }).fill('80')
+      await page.getByRole('textbox', { name: `${exercise} set 1 reps`, exact: true }).fill('10')
+      await page.getByRole('button', { name: 'Complete exercise' }).click()
+      await expect(page.locator('#workout-dock-status')).toHaveText(
+        `${exercise} set 1 needs distance and time`,
+      )
+    })
+  }
 })

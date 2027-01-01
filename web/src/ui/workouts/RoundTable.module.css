@@ -8,8 +8,8 @@
    share their measurements, so every row carries its own field labels and the
    columns line up within the row rather than down the table. */
 .row {
-  /* Scrolls for many-metric exercises, without drawing a scrollbar under every
-     row for the few that need it. */
+  /* A last resort, for text enlarged past what the row can hold: every field
+     is laid out to be on screen, since nothing shows that the row scrolls. */
   scrollbar-width: none;
   @apply grid items-center gap-2 overflow-x-auto py-2.5;
   grid-template-columns:
@@ -82,5 +82,30 @@
 
   .row input {
     @apply px-1;
+  }
+
+  /* Three or four fields do not fit beside the exercise's name, so it takes a
+     line of its own above them. */
+  .row[data-metrics='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .row[data-metrics='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* The fields reach the row's edge, which would clip a focus ring. */
+  .row:is([data-metrics='3'], [data-metrics='4']) {
+    @apply px-px;
+  }
+  .row:is([data-metrics='3'], [data-metrics='4']) > .lead {
+    grid-column: 1 / -1;
+    @apply max-w-none;
+  }
+}
+
+/* Two fields still fit beside the name on the narrowest phones, once each
+   gives up some of its width. */
+@media (max-width: 359px) {
+  .row[data-metrics='2'] {
+    grid-template-columns: 5rem repeat(2, minmax(4.5rem, 1fr));
   }
 }

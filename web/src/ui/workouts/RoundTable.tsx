@@ -89,6 +89,7 @@ export const RoundTable = ({
               complete && styles.complete,
               key === activeKey && styles.active,
             )}
+            data-metrics={measurements.length}
             style={{ '--metric-count': measurements.length } as CSSProperties}
           >
             <div className={styles.lead}>
