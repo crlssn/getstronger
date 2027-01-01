@@ -13,7 +13,7 @@
         "@capacitor/keyboard": "8.0.6",
         "@capacitor/local-notifications": "8.3.1",
         "@capacitor/preferences": "8.0.1",
-        "@capacitor/splash-screen": "8.0.2",
+        "@capacitor/splash-screen": "9.0.3",
         "@capacitor/status-bar": "8.0.4",
         "@connectrpc/connect": "2.3.0",
         "@connectrpc/connect-web": "2.3.0",
@@ -159,7 +159,7 @@
 
     "@capacitor/preferences": ["@capacitor/preferences@8.0.1", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-T6no3ebi79XJCk91U3Jp/liJUwgBdvHR+s6vhvPkPxSuch7z3zx5Rv1bdWM6sWruNx+pViuEGqZvbfCdyBvcHQ=="],
 
-    "@capacitor/splash-screen": ["@capacitor/splash-screen@8.0.2", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-0C6rYScr13WfAE9nPl4ScOQynmjFv9NT3Th+RZkD4ezYHmER6mcl1/lDYsv7jg3Rj3FOvLrlTlmNkUrr83kZzQ=="],
+    "@capacitor/splash-screen": ["@capacitor/splash-screen@9.0.3", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-eqi3QjHHFw1DWLmKQyr2V6pMJRI/9sZlsUdTPKBiABs+my9NX9NmpsVkwLy/RKag2Opnd6Ztm2PCnCWytHJMZw=="],
 
     "@capacitor/status-bar": ["@capacitor/status-bar@8.0.4", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-ZMzBUyHBzwDUxcHadEhvOvmoPmMQGMZgaMRJu8ohELeI6IaxoVH9ZhdF/OHnY3/yykv3Glev8Tnbh4aZY/0B0w=="],
 

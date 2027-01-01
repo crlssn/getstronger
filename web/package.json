@@ -35,7 +35,7 @@
     "@capacitor/keyboard": "8.0.6",
     "@capacitor/local-notifications": "8.3.1",
     "@capacitor/preferences": "8.0.1",
-    "@capacitor/splash-screen": "8.0.2",
+    "@capacitor/splash-screen": "9.0.3",
     "@capacitor/status-bar": "8.0.4",
     "@connectrpc/connect": "2.3.0",
     "@connectrpc/connect-web": "2.3.0",
