@@ -5,7 +5,7 @@
     "": {
       "name": "mobile",
       "dependencies": {
-        "@capacitor-community/keep-awake": "8.0.1",
+        "@capacitor-community/keep-awake": "9.0.0",
         "@capacitor/android": "8.6.3",
         "@capacitor/app": "8.1.2",
         "@capacitor/core": "8.6.3",
@@ -25,7 +25,7 @@
     },
   },
   "packages": {
-    "@capacitor-community/keep-awake": ["@capacitor-community/keep-awake@8.0.1", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-wTI5A6FWl5gWoMduzJ5euuJ1P73SO+rea0jV6vNdmz5TLbwIDhufelFe/GowNvU9gog6kDYbFhJ2pOp9ua1f3w=="],
+    "@capacitor-community/keep-awake": ["@capacitor-community/keep-awake@9.0.0", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-LL9LOj0STC3/cAmiPS2i8/Hk5wxaGbcqTH92yI2y93VAi7aXsihjR9R3fOzIJqrlrmhBdNTowAS8lPPTEnmPqg=="],
 
     "@capacitor/android": ["@capacitor/android@8.6.3", "", { "peerDependencies": { "@capacitor/core": "^8.6.0" } }, "sha512-hTRLGYBUr7UoFSvn+1dnTwgPV7q0FgcTAVA6Y2i0wYzEkq3vR3oSaIs6ERO8WiqeIAupbbL74iG3OwM7BA1bcQ=="],
 
