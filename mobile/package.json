@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "8.0.1",
-    "@capacitor/android": "8.6.3",
+    "@capacitor/android": "9.2.1",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.3",
     "@capacitor/haptics": "8.0.2",
