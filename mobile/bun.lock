@@ -9,7 +9,7 @@
         "@capacitor/android": "8.6.3",
         "@capacitor/app": "8.1.2",
         "@capacitor/core": "8.6.3",
-        "@capacitor/haptics": "8.0.2",
+        "@capacitor/haptics": "9.0.0",
         "@capacitor/ios": "8.6.3",
         "@capacitor/keyboard": "8.0.6",
         "@capacitor/local-notifications": "8.3.1",
@@ -37,7 +37,7 @@
 
     "@capacitor/core": ["@capacitor/core@8.6.3", "", { "dependencies": { "tslib": "^2.1.0" } }, "sha512-WJ/DM2OTriEED5sI4jUyJU0NL3QJ/YenS2+SepW/nghMA5ixFJhm8NqGWdqDYYg+eRtJkjD8PcXtIxy4zTP0PA=="],
 
-    "@capacitor/haptics": ["@capacitor/haptics@8.0.2", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-c2hZzRR5Fk1tbTvhG1jhh2XBAf3EhnIerMIb2sl7Mt41Gxx1fhBJFDa0/BI1IbY4loVepyyuqNC9820/GZuoWQ=="],
+    "@capacitor/haptics": ["@capacitor/haptics@9.0.0", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-WQCYaUm8Mq84JeB7vhfnChZuNjSZsTMa8hYRNhsEVwPKCuToMx3kKe3E2l6p21PjA1eeaEpbG2WXIf3uXjhIbw=="],
 
     "@capacitor/ios": ["@capacitor/ios@8.6.3", "", { "peerDependencies": { "@capacitor/core": "^8.6.0" } }, "sha512-6J51zrE2pjH5SuQJ7n8WfffDGKeK1N504cydhxiuY5R0gfndyIajnhmhPlyA6BYKXObVC3ylwXPBdwFiInGvTA=="],
 
