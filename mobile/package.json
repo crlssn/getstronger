@@ -14,7 +14,7 @@
     "@capacitor-community/keep-awake": "8.0.1",
     "@capacitor/android": "8.6.3",
     "@capacitor/app": "8.1.2",
-    "@capacitor/core": "8.6.3",
+    "@capacitor/core": "9.2.1",
     "@capacitor/haptics": "8.0.2",
     "@capacitor/ios": "8.6.3",
     "@capacitor/keyboard": "8.0.6",
